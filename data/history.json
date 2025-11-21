@@ -1,0 +1,284 @@
+[
+  {
+    "id": "ea8010b9-00b4-4d7f-85e3-0a8fcf69ce91",
+    "product_url": "https://www.amazon.in/Daikin-Inverter-Display-Technology-MTKL50U/dp/B0BK1KS6ZD/ref=sr_1_1?_encoding=UTF8&rps=1&s=kitchen&sr=1-1",
+    "product_title": "![](https://fls-eu.amazon.in/1/batch/1/OP/A21TJRUUN4KGV:524-0743243-9875726:R0E9YX5CGBQXZQCERYDA$uedata=s:%2Frd%2Fuedata%3Fstaticb%26id%3DR0E9YX5CGBQXZQCERYDA:0) ![](https://m.media-amazon.com/images/",
+    "product_price": null,
+    "product_rating": 4.0,
+    "total_review_count": 5471,
+    "trust_score": 0.5,
+    "total_reviews_analyzed": 20,
+    "fake_percentage": 0.0,
+    "reasons": [
+      "Scraper detected 3 issue(s)",
+      "⚠️ Missing price",
+      "⚠️ 1 duplicate review(s) found",
+      "⚠️ All 1 reviews have same 3.0-star rating",
+      "Seller: Missing seller contact information",
+      "Low authenticity - numerous fake review patterns detected",
+      "\"Analysis failed - using default\" found in 20 review(s)"
+    ],
+    "analyzed_at": "2025-11-21T12:55:04.766853"
+  },
+  {
+    "id": "7b6ac1a7-0b60-4e1b-8750-43e503fcbeca",
+    "product_url": "https://www.amazon.in/Daikin-Inverter-Display-Technology-MTKL50U/dp/B0BK1KS6ZD/ref=sr_1_1?_encoding=UTF8&rps=1&s=kitchen&sr=1-1",
+    "trust_score": 0.5225869597952115,
+    "total_reviews_analyzed": 20,
+    "fake_percentage": 5.0,
+    "reasons": [
+      "Scraper detected 3 issue(s)",
+      "⚠️ Missing price",
+      "⚠️ 1 duplicate review(s) found",
+      "⚠️ All 1 reviews have same 3.0-star rating",
+      "Seller: Missing seller contact information",
+      "Low authenticity - numerous fake review patterns detected",
+      "\"Analysis failed - using default\" found in 14 review(s)",
+      "\"Missing review content\" found in 1 review(s)",
+      "\"Unclear context\" found in 1 review(s)"
+    ],
+    "analyzed_at": "2025-11-21T12:30:55.050316"
+  },
+  {
+    "id": "58b95e5c-8e58-49f7-9801-8cf79b755380",
+    "product_url": "https://www.amazon.in/Daikin-Inverter-Display-Technology-MTKL50U/dp/B0BK1KS6ZD/ref=sr_1_1?_encoding=UTF8&rps=1&s=kitchen&sr=1-1",
+    "trust_score": 0.5,
+    "total_reviews_analyzed": 1,
+    "fake_percentage": 0.0,
+    "reasons": [
+      "Scraper detected 2 issue(s)",
+      "⚠️ Missing price",
+      "⚠️ All 1 reviews have same 4.0-star rating",
+      "Seller: Missing seller contact information",
+      "Low authenticity - numerous fake review patterns detected"
+    ],
+    "analyzed_at": "2025-11-21T12:21:14.209086"
+  },
+  {
+    "id": "6ad9fccb-a7ee-4760-a85f-30f9afa18b11",
+    "product_url": "https://www.amazon.in/Daikin-Inverter-Display-Technology-MTKL50U/dp/B0BK1KS6ZD/ref=sr_1_1?_encoding=UTF8&rps=1&s=kitchen&sr=1-1",
+    "trust_score": 0.5519125683060109,
+    "total_reviews_analyzed": 10,
+    "fake_percentage": 30.0,
+    "reasons": [
+      "Low authenticity - numerous fake review patterns detected",
+      "\"Unclear and nonsensical text\" found in 1 review(s)",
+      "\"Lack of context\" found in 1 review(s)",
+      "\"Unclear context\" found in 1 review(s)"
+    ],
+    "analyzed_at": "2025-11-20T15:30:29.822238"
+  },
+  {
+    "id": "d9fd7331-26e9-45dd-9707-046561d50cb2",
+    "product_url": "https://www.amazon.in/Daikin-Inverter-Display-Technology-MTKL50U/dp/B0BK1KS6ZD/ref=sr_1_1?_encoding=UTF8&rps=1&s=kitchen&sr=1-1",
+    "trust_score": 0.5,
+    "total_reviews_analyzed": 10,
+    "fake_percentage": 0.0,
+    "reasons": [
+      "Low authenticity - numerous fake review patterns detected"
+    ],
+    "analyzed_at": "2025-11-20T14:40:39.402736"
+  },
+  {
+    "id": "c9437882-4be2-4838-8946-77ea5a19f305",
+    "product_url": "https://www.amazon.in/Daikin-Inverter-Display-Technology-MTKL50U/dp/B0BK1KS6ZD/ref=sr_1_1?_encoding=UTF8&rps=1&s=kitchen&sr=1-1",
+    "trust_score": 0.5,
+    "total_reviews_analyzed": 10,
+    "fake_percentage": 0.0,
+    "reasons": [
+      "Low authenticity - numerous fake review patterns detected",
+      "\"Analysis fallback\" found in 8 review(s)"
+    ],
+    "analyzed_at": "2025-11-20T14:34:47.608614"
+  },
+  {
+    "id": "634bafab-8b13-44d7-8c66-9f9798990aad",
+    "product_url": "https://www.amazon.in/Daikin-Inverter-Display-Technology-MTKL50U/dp/B0BK1KS6ZD/ref=sr_1_1?_encoding=UTF8&rps=1&s=kitchen&sr=1-1",
+    "trust_score": 0.5,
+    "total_reviews_analyzed": 248,
+    "fake_percentage": 0.0,
+    "reasons": [
+      "Low authenticity - numerous fake review patterns detected",
+      "\"Analysis fallback\" found in 243 review(s)"
+    ],
+    "analyzed_at": "2025-11-20T14:23:17.815186"
+  },
+  {
+    "id": "8cc11a14-d1d8-49f9-958d-ddf45c9e6217",
+    "product_url": "https://www.amazon.in/Daikin-Inverter-Display-Technology-MTKL50U/dp/B0BK1KS6ZD/ref=sr_1_1?_encoding=UTF8&rps=1&s=kitchen&sr=1-1",
+    "trust_score": 0.5,
+    "total_reviews_analyzed": 238,
+    "fake_percentage": 0.0,
+    "reasons": [
+      "Low authenticity - numerous fake review patterns detected",
+      "\"Analysis fallback\" found in 238 review(s)"
+    ],
+    "analyzed_at": "2025-11-20T14:14:11.588802"
+  },
+  {
+    "id": "8602683a-f56a-47bb-ad5c-b96bb575cbad",
+    "product_url": "https://www.amazon.in/Daikin-Inverter-Display-Technology-MTKL50U/dp/B0BK1KS6ZD/ref=sr_1_1?_encoding=UTF8&rps=1&s=kitchen&sr=1-1",
+    "trust_score": 0.5,
+    "total_reviews_analyzed": 248,
+    "fake_percentage": 0.0,
+    "reasons": [
+      "Low authenticity - numerous fake review patterns detected",
+      "\"Analysis fallback\" found in 233 review(s)"
+    ],
+    "analyzed_at": "2025-11-20T14:04:01.507083"
+  },
+  {
+    "id": "b464ab16-14d1-4edd-ac2f-ec7a7691d7a9",
+    "product_url": "https://www.amazon.in/Daikin-Inverter-Display-Technology-MTKL50U/dp/B0BK1KS6ZD/ref=sr_1_1?_encoding=UTF8&rps=1&s=kitchen&sr=1-1",
+    "trust_score": 0.5,
+    "total_reviews_analyzed": 250,
+    "fake_percentage": 0.0,
+    "reasons": [
+      "Low authenticity - numerous fake review patterns detected",
+      "\"Analysis fallback\" found in 250 review(s)"
+    ],
+    "analyzed_at": "2025-11-15T11:08:00.534163"
+  },
+  {
+    "id": "9198d377-e4b8-4af0-b322-80a615952ddc",
+    "product_url": "https://www.amazon.in/Daikin-Inverter-Display-Technology-MTKL50U/dp/B0BK1KS6ZD/ref=sr_1_2?_encoding=UTF8&rps=1&s=kitchen&sr=1-2",
+    "trust_score": 0.5,
+    "total_reviews_analyzed": 250,
+    "fake_percentage": 0.0,
+    "reasons": [
+      "Low authenticity - numerous fake review patterns detected",
+      "\"Analysis fallback\" found in 250 review(s)"
+    ],
+    "analyzed_at": "2025-11-15T11:07:40.440288"
+  },
+  {
+    "id": "9e0817af-cd41-4509-9dde-601e35afc421",
+    "product_url": "https://www.amazon.in/Daikin-Inverter-Display-Technology-MTKL50U/dp/B0BK1KS6ZD/ref=sr_1_1?_encoding=UTF8&rps=1&s=kitchen&sr=1-1",
+    "trust_score": 0.5,
+    "total_reviews_analyzed": 251,
+    "fake_percentage": 0.0,
+    "reasons": [
+      "Low authenticity - numerous fake review patterns detected",
+      "\"Analysis fallback\" found in 251 review(s)"
+    ],
+    "analyzed_at": "2025-11-15T11:02:36.206962"
+  },
+  {
+    "id": "551f3cd4-a43f-474c-b54f-2001489a1fe3",
+    "product_url": "https://www.amazon.in/Daikin-Inverter-Display-Technology-MTKL50U/dp/B0BK1KS6ZD/ref=sr_1_1?_encoding=UTF8&rps=1&s=kitchen&sr=1-1",
+    "trust_score": 0.5,
+    "total_reviews_analyzed": 223,
+    "fake_percentage": 0.0,
+    "reasons": [
+      "Low authenticity - numerous fake review patterns detected",
+      "\"Analysis fallback\" found in 223 review(s)"
+    ],
+    "analyzed_at": "2025-11-15T10:28:34.458289"
+  },
+  {
+    "id": "0e8be53e-ec41-46e1-98a9-7f00e8986972",
+    "product_url": "https://www.amazon.in/Samsung-inches-Crystal-Vista-UA43UE86AFULXL/dp/B0F43H82FW/?_encoding=UTF8&ref_=pd_hp_d_atf_dealz_cs",
+    "trust_score": 0.2955185334151866,
+    "total_reviews_analyzed": 200,
+    "fake_percentage": 25.0,
+    "reasons": [
+      "Very low authenticity - likely predominantly fake reviews",
+      "\"Invalid input\" found in 50 review(s)",
+      "\"Not a product review\" found in 50 review(s)"
+    ],
+    "analyzed_at": "2025-11-15T10:20:37.170882"
+  },
+  {
+    "id": "35736d07-e576-4d99-b12b-0f45ab8cc4fb",
+    "product_url": "https://www.amazon.in/Daikin-Inverter-Display-Technology-MTKL50U/dp/B0BK1KS6ZD/ref=sr_1_1?_encoding=UTF8&rps=1&s=kitchen&sr=1-1",
+    "trust_score": 0.4108731353496647,
+    "total_reviews_analyzed": 200,
+    "fake_percentage": 25.0,
+    "reasons": [
+      "Low authenticity - numerous fake review patterns detected",
+      "\"Analysis fallback\" found in 150 review(s)",
+      "\"Not a review, just a URL string\" found in 11 review(s)",
+      "\"Not a review, just product specifications\" found in 10 review(s)"
+    ],
+    "analyzed_at": "2025-11-15T09:59:41.282776"
+  },
+  {
+    "id": "247a2927-02b7-4175-bff0-1b45a7b60b4b",
+    "product_url": "https://www.amazon.in/Daikin-Inverter-Display-Technology-MTKL50U/dp/B0BK1KS6ZD/ref=sr_1_1?_encoding=UTF8&rps=1&s=kitchen&sr=1-1",
+    "trust_score": 0.4340064114374148,
+    "total_reviews_analyzed": 200,
+    "fake_percentage": 25.0,
+    "reasons": [
+      "Low authenticity - numerous fake review patterns detected",
+      "\"Lacks personal tone or authentic voice\" found in 49 review(s)",
+      "\"Describes what the product IS, not how it FEELS or WORKS\" found in 47 review(s)",
+      "\"Generic, robotic sentiment without genuine emotion\" found in 36 review(s)"
+    ],
+    "analyzed_at": "2025-11-08T09:25:23.124399"
+  },
+  {
+    "id": "9cf4d150-eaa9-4d88-a8cc-ee55ed5414ae",
+    "product_url": "https://www.amazon.in/Daikin-Inverter-Display-Technology-MTKL50U/dp/B0BK1KS6ZD/ref=sr_1_1?_encoding=UTF8&rps=1&s=kitchen&sr=1-1",
+    "trust_score": 0.34212112081952395,
+    "total_reviews_analyzed": 50,
+    "fake_percentage": 40.0,
+    "reasons": [
+      "Very low authenticity - likely predominantly fake reviews",
+      "40.0% of reviews show fake indicators",
+      "\"Analysis fallback\" found in 30 review(s)",
+      "\"Not a review\" found in 10 review(s)",
+      "\"Lacks personal tone or authentic voice\" found in 10 review(s)"
+    ],
+    "analyzed_at": "2025-11-08T09:17:34.762097"
+  },
+  {
+    "id": "11aaa595-aadf-482f-aa9f-fea1c73bbc8d",
+    "product_url": "https://www.amazon.in/Daikin-Inverter-Display-Technology-MTKL50U/dp/B0BK1KS6ZD/ref=sr_1_1?_encoding=UTF8&rps=1&s=kitchen&sr=1-1",
+    "trust_score": 0.5,
+    "total_reviews_analyzed": 50,
+    "fake_percentage": 0.0,
+    "reasons": [
+      "Low authenticity - numerous fake review patterns detected",
+      "\"Analysis fallback\" found in 50 review(s)"
+    ],
+    "analyzed_at": "2025-11-08T09:09:36.965285"
+  },
+  {
+    "id": "d5c6590b-13be-4b9c-8646-b0a04af7aca8",
+    "product_url": "https://www.amazon.in/Daikin-Inverter-Display-Technology-MTKL50U/dp/B0BK1KS6ZD/ref=sr_1_1?_encoding=UTF8&rps=1&s=kitchen&sr=1-1",
+    "trust_score": 0.5,
+    "total_reviews_analyzed": 50,
+    "fake_percentage": 0.0,
+    "reasons": [
+      "Low authenticity - numerous fake review patterns detected",
+      "\"Analysis fallback\" found in 50 review(s)"
+    ],
+    "analyzed_at": "2025-11-08T08:57:19.913641"
+  },
+  {
+    "id": "0cb0e02d-5c6f-4763-b255-d97cd6ed2632",
+    "product_url": "https://www.amazon.in/Daikin-Inverter-Display-Technology-MTKL50U/dp/B0BK1KS6ZD/ref=sr_1_1?_encoding=UTF8&rps=1&s=kitchen&sr=1-1",
+    "trust_score": 0.3,
+    "total_reviews_analyzed": 50,
+    "fake_percentage": 100.0,
+    "reasons": [
+      "Very low authenticity - likely predominantly fake reviews",
+      "Over 100.0% of reviews appear to be fake",
+      "\"Analysis failed\" found in 50 review(s)"
+    ],
+    "analyzed_at": "2025-11-08T08:29:04.385229"
+  },
+  {
+    "id": "5d3b3cb2-7d46-4dac-8d8d-08cb99547d1c",
+    "product_url": "https://www.amazon.in/Daikin-Inverter-Display-Technology-MTKL50U/dp/B0BK1KS6ZD/ref=sr_1_1?_encoding=UTF8&rps=1&s=kitchen&sr=1-1",
+    "trust_score": 0.29999999999999993,
+    "total_reviews_analyzed": 50,
+    "fake_percentage": 100.0,
+    "reasons": [
+      "Very low authenticity - likely predominantly fake reviews",
+      "Over 100.0% of reviews appear to be fake",
+      "\"Analysis failed\" found in 50 review(s)"
+    ],
+    "analyzed_at": "2025-11-08T08:26:44.388541"
+  }
+]

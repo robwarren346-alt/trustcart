@@ -1,0 +1,54 @@
+# TrustCart AI Service - Environment Configuration
+# Copy this file to .env and fill in your credentials
+
+# Application
+DEBUG=true
+APP_NAME=TrustCart AI Service
+
+# Ollama AI
+# 👇 Make sure Ollama is running: ollama serve
+# 👇 Pull a model: ollama pull llama3.2
+OLLAMA_HOST=http://localhost:11434
+OLLAMA_MODEL=llama3.2
+OLLAMA_FALLBACK_MODEL=llama3.2
+
+# Redis/Upstash (Optional - for caching)
+# 👇 GET THIS FROM: https://console.upstash.com/redis (optional)
+REDIS_URL=
+REDIS_PASSWORD=
+
+# Local storage configuration
+DATA_DIR=data
+HISTORY_FILENAME=history.json
+HISTORY_MAX_ENTRIES=200
+
+# Analysis Configuration
+MAX_REVIEWS_DEFAULT=50
+MAX_REVIEWS_HARD_LIMIT=500
+CACHE_TTL_SECONDS=3600
+ANALYSIS_TIMEOUT_SECONDS=120
+
+# Security Configuration
+ALLOWED_ORIGINS=http://localhost:3000,http://localhost:8000
+ALLOWED_URL_SCHEMES=https,http
+BLOCK_PRIVATE_NETWORKS=true
+MAX_REQUEST_SIZE_MB=10
+MAX_RESPONSE_SIZE_MB=50
+
+# AI Performance Optimization
+# Standard settings (4GB+ RAM recommended):
+AI_BATCH_SIZE_SMALL=5          # Batch size for <10 reviews
+AI_BATCH_SIZE_MEDIUM=8         # Batch size for 10-50 reviews
+AI_BATCH_SIZE_LARGE=10         # Batch size for 50+ reviews
+AI_MAX_CONCURRENT_BATCHES=5    # Max concurrent API calls (tune based on hardware)
+AI_ENABLE_REVIEW_CACHE=true    # Enable in-memory review cache
+AI_LOW_MEMORY_MODE=false       # Enable if you have <2GB available RAM
+
+# 💡 LOW MEMORY CONFIGURATION (< 2GB RAM):
+# Uncomment these if you're getting memory errors:
+# AI_LOW_MEMORY_MODE=true
+# AI_BATCH_SIZE_SMALL=2
+# AI_BATCH_SIZE_MEDIUM=2
+# AI_BATCH_SIZE_LARGE=2
+# AI_MAX_CONCURRENT_BATCHES=1
+

@@ -1,0 +1,523 @@
+"""
+AI analysis service using Ollama for fake review detection
+OPTIMIZED VERSION: Concurrent batching, better prompts, faster parsing
+"""
+import asyncio
+import json
+import hashlib
+import logging
+from typing import List, Tuple, Optional, Dict
+from collections import defaultdict
+
+import ollama
+
+try:
+    import orjson
+    HAS_ORJSON = True
+except ImportError:
+    HAS_ORJSON = False
+
+from app.utils.config import get_settings
+from app.utils.logger import logger
+from app.models.schemas import ReviewAnalysis
+
+
+settings = get_settings()
+
+
+class AIAnalyzerService:
+    """Service for analyzing reviews using Ollama AI - OPTIMIZED"""
+
+    def __init__(self):
+        if not settings.OLLAMA_HOST:
+            logger.error("Ollama host not configured")
+            raise ValueError("Ollama host is required")
+
+        self.client = ollama.Client(host=settings.OLLAMA_HOST)
+        self.model_candidates = []
+        for candidate in [settings.OLLAMA_MODEL, settings.OLLAMA_FALLBACK_MODEL]:
+            if candidate and candidate not in self.model_candidates:
+                self.model_candidates.append(candidate)
+
+        if not self.model_candidates:
+            raise ValueError("No Ollama model configured. Set OLLAMA_MODEL or OLLAMA_FALLBACK_MODEL")
+
+        self.model_index = 0
+        self.model_name = self.model_candidates[0]
+        
+        # In-memory cache for review analyses (keyed by review hash)
+        self._review_cache: Dict[str, ReviewAnalysis] = {}
+        self._cache_hits = 0
+        self._cache_misses = 0
+        
+        # Adaptive memory management
+        self._memory_errors = 0
+        self._current_batch_size = None
+        self._low_memory_mode = settings.AI_LOW_MEMORY_MODE
+        
+        if self._low_memory_mode:
+            logger.warning("⚠️ Low memory mode ENABLED - using conservative settings")
+        
+        logger.info("Ollama AI using model: %s at %s", self.model_name, settings.OLLAMA_HOST)
+    
+    def _hash_review(self, review_text: str) -> str:
+        """Generate hash for review caching"""
+        return hashlib.md5(review_text.encode('utf-8')).hexdigest()
+
+    async def analyze_reviews(
+        self,
+        reviews: List[str]
+    ) -> Tuple[List[ReviewAnalysis], float]:
+        """
+        Analyze a list of reviews for authenticity - OPTIMIZED VERSION
+        
+        Optimizations:
+        - Check cache first for each review
+        - Larger batch sizes (5-8 reviews per call)
+        - Concurrent batch processing
+        - Faster JSON parsing with orjson
+        """
+        logger.info("Analyzing %d reviews with Ollama AI (optimized)", len(reviews))
+        
+        # Step 1: Check cache for each review
+        cached_analyses = []
+        reviews_to_analyze = []
+        review_indices = []
+        
+        for idx, review in enumerate(reviews):
+            review_hash = self._hash_review(review)
+            if review_hash in self._review_cache:
+                cached_analyses.append((idx, self._review_cache[review_hash]))
+                self._cache_hits += 1
+            else:
+                reviews_to_analyze.append(review)
+                review_indices.append(idx)
+                self._cache_misses += 1
+        
+        if self._cache_hits > 0:
+            logger.info(f"Cache hits: {self._cache_hits}, misses: {self._cache_misses} "
+                       f"({self._cache_hits/(self._cache_hits+self._cache_misses)*100:.1f}% hit rate)")
+        
+        # Step 2: Analyze remaining reviews with CONCURRENT batching
+        batch_size = self._get_optimal_batch_size(len(reviews_to_analyze))
+        logger.info(f"Using batch size: {batch_size} for {len(reviews_to_analyze)} uncached reviews")
+        
+        # Determine concurrency limit based on memory mode
+        if self._low_memory_mode:
+            max_concurrent = 1  # Sequential processing in low memory mode
+            logger.info("Low memory mode: Processing batches sequentially")
+        else:
+            max_concurrent = min(settings.AI_MAX_CONCURRENT_BATCHES, 
+                               (len(reviews_to_analyze) // batch_size) + 1)
+        
+        # Create concurrent tasks for all batches
+        tasks = []
+        for i in range(0, len(reviews_to_analyze), batch_size):
+            batch = reviews_to_analyze[i:i + batch_size]
+            batch_idx = review_indices[i:i + batch_size]
+            tasks.append(self._analyze_batch_with_cache(batch, batch_idx))
+        
+        # Run batches with controlled concurrency
+        if tasks:
+            if max_concurrent == 1:
+                # Sequential processing for low memory
+                batch_results = []
+                for task in tasks:
+                    result = await task
+                    batch_results.append(result)
+            else:
+                # Concurrent processing with semaphore
+                sem = asyncio.Semaphore(max_concurrent)
+                
+                async def limited_task(task):
+                    async with sem:
+                        return await task
+                
+                batch_results = await asyncio.gather(*[limited_task(t) for t in tasks], 
+                                                    return_exceptions=True)
+            
+            # Flatten results
+            new_analyses = []
+            for result in batch_results:
+                if isinstance(result, Exception):
+                    logger.error(f"Batch failed: {result}")
+                    continue
+                new_analyses.extend(result)
+        else:
+            new_analyses = []
+        
+        # Step 3: Combine cached and new analyses in correct order
+        all_analyses = [None] * len(reviews)
+        
+        for idx, analysis in cached_analyses:
+            all_analyses[idx] = analysis
+        
+        for idx, analysis in new_analyses:
+            all_analyses[idx] = analysis
+            # Cache this analysis
+            review_hash = self._hash_review(reviews[idx])
+            self._review_cache[review_hash] = analysis
+        
+        # Fill any missing with defaults (shouldn't happen but safety)
+        for i, analysis in enumerate(all_analyses):
+            if analysis is None:
+                all_analyses[i] = ReviewAnalysis(
+                    review_text=reviews[i][:1000],
+                    trust_score=0.5,
+                    is_fake=False,
+                    red_flags=["Analysis failed"],
+                    reasoning="Could not analyze"
+                )
+        
+        # Step 4: Calculate overall score
+        if all_analyses:
+            total_weight = sum(len(a.review_text) for a in all_analyses)
+            weighted_score = sum(
+                a.trust_score * len(a.review_text) for a in all_analyses
+            ) / total_weight if total_weight > 0 else 0.0
+            overall_score = weighted_score
+        else:
+            overall_score = 0.0
+
+        logger.info(f"Analysis complete. Overall trust score: {overall_score:.2f}, "
+                   f"Cache size: {len(self._review_cache)} reviews")
+        return all_analyses, overall_score
+    
+    def _get_optimal_batch_size(self, num_reviews: int) -> int:
+        """
+        Determine optimal batch size - ADAPTIVE based on memory availability
+        Automatically reduces batch size if memory errors detected
+        """
+        # If we hit memory errors, use conservative sizing
+        if self._low_memory_mode or self._memory_errors > 2:
+            logger.warning("Low memory mode active - using smaller batches")
+            return 2  # Safe fallback
+        
+        # If we have a previously successful batch size, use it
+        if self._current_batch_size:
+            return self._current_batch_size
+        
+        # Start with moderate sizes (more conservative than before)
+        if num_reviews <= 10:
+            return 3  # Small workload
+        elif num_reviews <= 50:
+            return 5  # Medium workload (reduced from 8)
+        else:
+            return 6  # Large workload (reduced from 10)
+    
+    async def _analyze_batch_with_cache(
+        self, 
+        reviews: List[str], 
+        indices: List[int]
+    ) -> List[Tuple[int, ReviewAnalysis]]:
+        """Analyze a batch and return with indices for proper ordering"""
+        analyses = await self._analyze_batch(reviews)
+        return list(zip(indices, analyses))
+
+    async def _analyze_batch(self, reviews: List[str]) -> List[ReviewAnalysis]:
+        """Analyze a batch of reviews with adaptive memory handling"""
+        prompt = self._create_analysis_prompt(reviews)
+
+        try:
+            response = await self._generate_content(prompt)
+            
+            # Extract content from Ollama response
+            if isinstance(response, dict):
+                result_text = response.get('message', {}).get('content', '')
+            else:
+                result_text = str(response)
+            
+            # Log what we actually got
+            logger.info(f"Raw response length: {len(result_text)} chars")
+            logger.debug(f"First 200 chars: {result_text[:200]}")
+            
+            if not result_text or len(result_text) < 10:
+                logger.error(f"Empty or too short response! Full response: {response}")
+                raise ValueError("Model returned empty response")
+            
+            analyses = self._parse_analysis_response(reviews, result_text)
+            
+            # Success! Remember this batch size worked
+            if len(reviews) > 0:
+                self._current_batch_size = len(reviews)
+            
+            return analyses
+
+        except Exception as exc:
+            message = str(exc).lower()
+            logger.error(f"Batch analysis error: {exc}")
+            logger.error(f"Error type: {type(exc).__name__}")
+            
+            # Detect memory errors and enable low-memory mode
+            if any(keyword in message for keyword in ["memory", "out of memory", "oom", "ram"]):
+                self._memory_errors += 1
+                self._low_memory_mode = True
+                logger.warning(f"⚠️ Memory error detected ({self._memory_errors} total). "
+                             f"Enabling low-memory mode with smaller batches.")
+                
+                # If batch size > 2, retry with smaller batch
+                if len(reviews) > 2:
+                    logger.info(f"Retrying batch of {len(reviews)} reviews as smaller batches...")
+                    # Split into individual reviews
+                    split_analyses = []
+                    for review in reviews:
+                        try:
+                            single_result = await self._analyze_batch([review])
+                            split_analyses.extend(single_result)
+                        except Exception:
+                            # Even single review failed, use fallback
+                            split_analyses.append(ReviewAnalysis(
+                                review_text=review[:1000],
+                                trust_score=0.5,
+                                is_fake=False,
+                                red_flags=["Memory error - using default"],
+                                reasoning="Insufficient memory"
+                            ))
+                    return split_analyses
+
+            if any(token in message for token in ["404", "not found", "unsupported"]):
+                if self._advance_model():
+                    logger.warning("Retrying batch with fallback model: %s", self.model_name)
+                    return await self._analyze_batch(reviews)
+
+            # Return fallback scores
+            return [
+                ReviewAnalysis(
+                    review_text=review[:1000],
+                    trust_score=0.5,
+                    is_fake=False,
+                    red_flags=["Analysis failed - using default"],
+                    reasoning="Could not analyze - API error"
+                )
+                for review in reviews
+            ]
+
+    async def _generate_content(self, prompt: str):
+        def _call_model(model_name: str, text: str):
+            # Adaptive parameters based on memory mode
+            if self._low_memory_mode:
+                # Conservative settings for low memory
+                options = {
+                    'temperature': 0.1,
+                    'num_predict': 500,   # Reduced for low memory
+                    'num_ctx': 1024,      # Smaller context window
+                    'top_p': 0.9,
+                    'top_k': 40,
+                    'num_thread': 4,      # Fewer threads
+                    'num_gpu': 0,         # Disable GPU to save VRAM
+                }
+                logger.debug("Using low-memory Ollama parameters")
+            else:
+                # Optimized settings for normal operation
+                options = {
+                    'temperature': 0.1,
+                    'num_predict': 1500,  # Increased for larger batches
+                    'num_ctx': 4096,      # Larger context window
+                    'top_p': 0.9,
+                    'top_k': 40,
+                    'num_thread': 8,      # More CPU threads
+                    'num_gpu': 1,         # Use GPU if available
+                }
+            
+            response = self.client.chat(
+                model=model_name,
+                messages=[
+                    {
+                        'role': 'system',
+                        'content': 'You are a review authenticity analyzer. Output only valid JSON.'
+                    },
+                    {
+                        'role': 'user',
+                        'content': text,
+                    }
+                ],
+                options=options
+            )
+            return response
+
+        return await asyncio.to_thread(_call_model, self.model_name, prompt)
+
+    def _advance_model(self) -> bool:
+        if self.model_index + 1 >= len(self.model_candidates):
+            logger.error("No additional Ollama fallback models available")
+            return False
+        self.model_index += 1
+        self.model_name = self.model_candidates[self.model_index]
+        logger.info("Switched Ollama model to: %s", self.model_name)
+        return True
+
+    def _create_analysis_prompt(self, reviews: List[str]) -> str:
+        """
+        Ultra-optimized prompt - minimal tokens, maximum clarity
+        Removed verbose reasoning to save tokens and speed up generation
+        """
+        prompt = """Analyze review authenticity. Output ONLY JSON:
+{"r":[{"i":0,"s":0.8,"f":0,"flags":[]}]}
+
+Keys: i=index, s=score(0-1), f=fake(0/1), flags=issues
+
+Reviews:
+"""
+        for i, review in enumerate(reviews):
+            # Intelligently truncate - keep more context
+            review_text = review[:500] if len(review) > 500 else review
+            # Remove extra whitespace for token efficiency
+            review_text = ' '.join(review_text.split())
+            prompt += f"{i}:{review_text}\n"
+
+        prompt += "JSON:"
+        return prompt
+
+    def _fast_sanitize_json(self, text: str) -> str:
+        """Fast JSON sanitization - optimized for performance"""
+        # Quick path: if no backslashes, return as-is
+        if '\\' not in text:
+            return text
+        
+        # Replace common invalid escapes with valid ones
+        # This is faster than character-by-character scanning
+        text = text.replace('\\n', '\\n')  # Already valid
+        text = text.replace('\\t', '\\t')  # Already valid
+        text = text.replace('\\"', '\\"')  # Already valid
+        text = text.replace('\\\\', '\\\\')  # Already valid
+        
+        # For any remaining backslashes followed by invalid chars, escape them
+        import re
+        # Match backslash followed by invalid escape char
+        text = re.sub(r'\\([^"\\/bfnrtu])', r'\\\\\1', text)
+        
+        return text
+    
+    def _parse_analysis_response(
+        self,
+        reviews: List[str],
+        response_text: str
+    ) -> List[ReviewAnalysis]:
+        """
+        Parse AI response - OPTIMIZED VERSION
+        - Faster JSON library (orjson)
+        - Simplified extraction
+        - Handles both compact and verbose formats
+        """
+        analyses: List[ReviewAnalysis] = []
+
+        try:
+            cleaned = response_text.strip()
+            
+            # Quick removal of markdown blocks
+            if "```" in cleaned:
+                # Extract content between first ``` pair
+                parts = cleaned.split("```")
+                if len(parts) >= 3:
+                    cleaned = parts[1]
+                    if cleaned.startswith("json"):
+                        cleaned = cleaned[4:].strip()
+            
+            # Fast JSON extraction - find first { to last }
+            start = cleaned.find('{')
+            end = cleaned.rfind('}')
+            if start != -1 and end != -1 and end > start:
+                cleaned = cleaned[start:end+1]
+            else:
+                logger.warning("No JSON object found in response")
+                raise ValueError("No JSON in response")
+            
+            # Sanitize
+            cleaned = self._fast_sanitize_json(cleaned)
+            
+            # Parse with faster library if available
+            if HAS_ORJSON:
+                result = orjson.loads(cleaned)
+            else:
+                result = json.loads(cleaned)
+            
+            # Handle both compact format {"r": [...]} and verbose format {"reviews": [...]}
+            items = result.get("r", result.get("reviews", []))
+            
+            for item in items:
+                # Handle both compact (i, s, f) and verbose (review_index, trust_score, is_fake) formats
+                index = item.get("i", item.get("review_index", 0))
+                
+                if 0 <= index < len(reviews):
+                    analyses.append(ReviewAnalysis(
+                        review_text=reviews[index][:1000],
+                        trust_score=float(item.get("s", item.get("trust_score", 0.5))),
+                        is_fake=bool(item.get("f", item.get("is_fake", 0))),
+                        red_flags=item.get("flags", item.get("red_flags", [])),
+                        reasoning=item.get("reasoning", "AI analysis")[:200]  # Shorter reasoning
+                    ))
+
+            # Fill missing analyses with defaults
+            while len(analyses) < len(reviews):
+                index = len(analyses)
+                analyses.append(ReviewAnalysis(
+                    review_text=reviews[index][:1000],
+                    trust_score=0.5,
+                    is_fake=False,
+                    red_flags=[],
+                    reasoning="Not analyzed"
+                ))
+
+        except Exception as exc:
+            logger.error(f"Failed to parse AI response: {exc}")
+            logger.debug(f"Response text: {response_text[:500]}")
+            # Return defaults for all reviews
+            analyses = [
+                ReviewAnalysis(
+                    review_text=review[:1000],
+                    trust_score=0.5,
+                    is_fake=False,
+                    red_flags=[],
+                    reasoning="Parsing error"
+                )
+                for review in reviews
+            ]
+
+        return analyses
+
+    def summarize_findings(
+        self,
+        analyses: List[ReviewAnalysis],
+        overall_score: float
+    ) -> List[str]:
+        reasons: List[str] = []
+
+        fake_count = sum(1 for a in analyses if a.is_fake)
+        fake_percentage = (fake_count / len(analyses) * 100) if analyses else 0
+
+        if overall_score >= 0.8:
+            reasons.append("High authenticity - reviews show genuine user experiences")
+        elif overall_score >= 0.6:
+            reasons.append("Moderate authenticity - mixed signals detected")
+        elif overall_score >= 0.4:
+            reasons.append("Low authenticity - numerous fake review patterns detected")
+        else:
+            reasons.append("Very low authenticity - likely predominantly fake reviews")
+
+        if fake_percentage > 50:
+            reasons.append(f"Over {fake_percentage:.1f}% of reviews appear to be fake")
+        elif fake_percentage > 30:
+            reasons.append(f"{fake_percentage:.1f}% of reviews show fake indicators")
+
+        all_red_flags = []
+        for analysis in analyses:
+            all_red_flags.extend(analysis.red_flags)
+
+        if all_red_flags:
+            from collections import Counter
+            flag_counts = Counter(all_red_flags)
+            for flag, count in flag_counts.most_common(3):
+                reasons.append(f'"{flag}" found in {count} review(s)')
+
+        return reasons
+
+
+_ai_analyzer_service: Optional[AIAnalyzerService] = None
+
+
+def get_ai_analyzer_service() -> AIAnalyzerService:
+    global _ai_analyzer_service
+    if _ai_analyzer_service is None:
+        _ai_analyzer_service = AIAnalyzerService()
+    return _ai_analyzer_service
+
