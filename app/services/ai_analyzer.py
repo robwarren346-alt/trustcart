@@ -95,10 +95,14 @@ class AIAnalyzerService:
             logger.warning("No valid reviews found after filtering")
             return [], 0.0
         
+        import time
+        start_time = time.time()
+        
         logger.info("Analyzing %d valid reviews (filtered from %d) with Ollama AI (optimized)", 
                    len(valid_reviews), len(reviews))
         
         # Step 1: Check cache for each valid review
+        cache_check_start = time.time()
         cached_analyses = []
         reviews_to_analyze = []
         review_indices = []
@@ -113,11 +117,15 @@ class AIAnalyzerService:
                 review_indices.append(valid_indices[idx])
                 self._cache_misses += 1
         
+        cache_check_time = time.time() - cache_check_start
+        logger.info(f"Cache check completed in {cache_check_time:.2f}s")
+        
         if self._cache_hits > 0:
             logger.info(f"Cache hits: {self._cache_hits}, misses: {self._cache_misses} "
                        f"({self._cache_hits/(self._cache_hits+self._cache_misses)*100:.1f}% hit rate)")
         
         # Step 2: Analyze remaining reviews with CONCURRENT batching
+        batch_processing_start = time.time()
         batch_size = self._get_optimal_batch_size(len(reviews_to_analyze))
         logger.info(f"Using batch size: {batch_size} for {len(reviews_to_analyze)} uncached reviews")
         
@@ -136,34 +144,53 @@ class AIAnalyzerService:
             batch_idx = review_indices[i:i + batch_size]
             tasks.append(self._analyze_batch_with_cache(batch, batch_idx))
         
+        logger.info(f"Created {len(tasks)} batch tasks with max concurrency: {max_concurrent}")
+        
         # Run batches with controlled concurrency
+        batch_results = []
         if tasks:
-            if max_concurrent == 1:
-                # Sequential processing for low memory
-                batch_results = []
-                for task in tasks:
-                    result = await task
-                    batch_results.append(result)
-            else:
-                # Concurrent processing with semaphore
-                sem = asyncio.Semaphore(max_concurrent)
-                
-                async def limited_task(task):
-                    async with sem:
-                        return await task
-                
-                batch_results = await asyncio.gather(*[limited_task(t) for t in tasks], 
-                                                    return_exceptions=True)
+            try:
+                if max_concurrent == 1:
+                    # Sequential processing for low memory
+                    for idx, task in enumerate(tasks):
+                        logger.info(f"Processing batch {idx+1}/{len(tasks)}...")
+                        try:
+                            result = await task
+                            batch_results.append(result)
+                        except asyncio.CancelledError:
+                            logger.warning(f"Batch {idx+1} cancelled - stopping remaining batches")
+                            break
+                else:
+                    # Concurrent processing with semaphore
+                    sem = asyncio.Semaphore(max_concurrent)
+                    
+                    async def limited_task(task):
+                        async with sem:
+                            return await task
+                    
+                    batch_results = await asyncio.gather(*[limited_task(t) for t in tasks], 
+                                                        return_exceptions=True)
+            except asyncio.CancelledError:
+                logger.warning("Analysis cancelled (timeout or interruption). Returning partial results from cache.")
+                # batch_results will contain whatever was completed
             
-            # Flatten results
+            # Flatten results and handle exceptions
             new_analyses = []
+            failed_batches = 0
             for result in batch_results:
                 if isinstance(result, Exception):
-                    logger.error(f"Batch failed: {result}")
+                    logger.error(f"Batch failed with exception: {result}")
+                    failed_batches += 1
                     continue
                 new_analyses.extend(result)
+            
+            if failed_batches > 0:
+                logger.warning(f"{failed_batches}/{len(tasks)} batches failed")
         else:
             new_analyses = []
+        
+        batch_processing_time = time.time() - batch_processing_start
+        logger.info(f"Batch processing completed in {batch_processing_time:.2f}s")
         
         # Step 3: Combine cached and new analyses in correct order
         all_analyses = [None] * len(reviews)
@@ -204,7 +231,8 @@ class AIAnalyzerService:
         else:
             overall_score = 0.0
 
-        logger.info(f"Analysis complete. Overall trust score: {overall_score:.2f}, "
+        total_time = time.time() - start_time
+        logger.info(f"Analysis complete in {total_time:.2f}s. Overall trust score: {overall_score:.2f}, "
                    f"Cache size: {len(self._review_cache)} reviews")
         return all_analyses, overall_score
     
@@ -222,13 +250,13 @@ class AIAnalyzerService:
         if self._current_batch_size:
             return self._current_batch_size
         
-        # Start with moderate sizes (more conservative than before)
+        # Start with smaller sizes to prevent timeouts (more conservative)
         if num_reviews <= 10:
-            return 3  # Small workload
+            return 2  # Small workload (reduced for speed)
         elif num_reviews <= 50:
-            return 5  # Medium workload (reduced from 8)
+            return 3  # Medium workload (reduced for speed)
         else:
-            return 6  # Large workload (reduced from 10)
+            return 4  # Large workload (reduced for speed)
     
     async def _analyze_batch_with_cache(
         self, 
@@ -236,8 +264,32 @@ class AIAnalyzerService:
         indices: List[int]
     ) -> List[Tuple[int, ReviewAnalysis]]:
         """Analyze a batch and return with indices for proper ordering"""
-        analyses = await self._analyze_batch(reviews)
-        return list(zip(indices, analyses))
+        import time
+        start_time = time.time()
+        
+        # Add per-batch timeout to prevent individual batches from hanging
+        batch_timeout = settings.AI_BATCH_TIMEOUT_SECONDS
+        try:
+            analyses = await asyncio.wait_for(
+                self._analyze_batch(reviews),
+                timeout=batch_timeout
+            )
+            elapsed = time.time() - start_time
+            logger.info(f"Batch of {len(reviews)} reviews completed in {elapsed:.2f}s")
+            return list(zip(indices, analyses))
+        except asyncio.TimeoutError:
+            logger.error(f"Batch of {len(reviews)} reviews timed out after {batch_timeout}s")
+            # Return default analyses for this batch
+            return [
+                (idx, ReviewAnalysis(
+                    review_text=review[:1000],
+                    trust_score=0.5,
+                    is_fake=False,
+                    red_flags=["Batch analysis timed out"],
+                    reasoning="Analysis took too long - using default score"
+                ))
+                for idx, review in zip(indices, reviews)
+            ]
 
     async def _analyze_batch(self, reviews: List[str]) -> List[ReviewAnalysis]:
         """Analyze a batch of reviews with adaptive memory handling"""

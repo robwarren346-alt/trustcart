@@ -45,13 +45,14 @@ class Settings:
     MAX_REVIEWS_DEFAULT: int = int(os.getenv("MAX_REVIEWS_DEFAULT", "200"))
     MAX_REVIEWS_HARD_LIMIT: int = int(os.getenv("MAX_REVIEWS_HARD_LIMIT", "500"))
     CACHE_TTL_SECONDS: int = int(os.getenv("CACHE_TTL_SECONDS", "3600"))  # 1 hour
-    ANALYSIS_TIMEOUT_SECONDS: int = int(os.getenv("ANALYSIS_TIMEOUT_SECONDS", "180"))  # Increased for concurrent processing
+    ANALYSIS_TIMEOUT_SECONDS: int = int(os.getenv("ANALYSIS_TIMEOUT_SECONDS", "300"))  # 5 minutes total - Increase if analyzing many reviews
     
     # AI Optimization config
     AI_BATCH_SIZE_SMALL: int = int(os.getenv("AI_BATCH_SIZE_SMALL", "5"))
     AI_BATCH_SIZE_MEDIUM: int = int(os.getenv("AI_BATCH_SIZE_MEDIUM", "8"))
     AI_BATCH_SIZE_LARGE: int = int(os.getenv("AI_BATCH_SIZE_LARGE", "10"))
-    AI_MAX_CONCURRENT_BATCHES: int = int(os.getenv("AI_MAX_CONCURRENT_BATCHES", "5"))  # Number of concurrent API calls
+    AI_MAX_CONCURRENT_BATCHES: int = int(os.getenv("AI_MAX_CONCURRENT_BATCHES", "3"))  # Number of concurrent API calls (reduce if timing out)
+    AI_BATCH_TIMEOUT_SECONDS: int = int(os.getenv("AI_BATCH_TIMEOUT_SECONDS", "60"))  # Timeout per batch (increase for slow models)
     AI_ENABLE_REVIEW_CACHE: bool = os.getenv("AI_ENABLE_REVIEW_CACHE", "true").lower() == "true"
     AI_LOW_MEMORY_MODE: bool = os.getenv("AI_LOW_MEMORY_MODE", "false").lower() == "true"  # Force low memory mode
     

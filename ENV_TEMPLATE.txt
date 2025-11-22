@@ -26,7 +26,7 @@ HISTORY_MAX_ENTRIES=200
 MAX_REVIEWS_DEFAULT=50
 MAX_REVIEWS_HARD_LIMIT=500
 CACHE_TTL_SECONDS=3600
-ANALYSIS_TIMEOUT_SECONDS=120
+ANALYSIS_TIMEOUT_SECONDS=300       # Total timeout (5 min) - increase if analyzing many reviews
 
 # Security Configuration
 ALLOWED_ORIGINS=http://localhost:3000,http://localhost:8000
@@ -37,12 +37,19 @@ MAX_RESPONSE_SIZE_MB=50
 
 # AI Performance Optimization
 # Standard settings (4GB+ RAM recommended):
-AI_BATCH_SIZE_SMALL=5          # Batch size for <10 reviews
-AI_BATCH_SIZE_MEDIUM=8         # Batch size for 10-50 reviews
-AI_BATCH_SIZE_LARGE=10         # Batch size for 50+ reviews
-AI_MAX_CONCURRENT_BATCHES=5    # Max concurrent API calls (tune based on hardware)
-AI_ENABLE_REVIEW_CACHE=true    # Enable in-memory review cache
-AI_LOW_MEMORY_MODE=false       # Enable if you have <2GB available RAM
+AI_BATCH_SIZE_SMALL=5              # Batch size for <10 reviews
+AI_BATCH_SIZE_MEDIUM=8             # Batch size for 10-50 reviews
+AI_BATCH_SIZE_LARGE=10             # Batch size for 50+ reviews
+AI_MAX_CONCURRENT_BATCHES=3        # Max concurrent API calls (reduce if timing out)
+AI_BATCH_TIMEOUT_SECONDS=60        # Timeout per batch (increase for slow models)
+AI_ENABLE_REVIEW_CACHE=true        # Enable in-memory review cache
+AI_LOW_MEMORY_MODE=false           # Enable if you have <2GB available RAM
+
+# 💡 IF YOU'RE GETTING TIMEOUTS:
+# 1. Reduce concurrent batches: AI_MAX_CONCURRENT_BATCHES=1
+# 2. Increase batch timeout: AI_BATCH_TIMEOUT_SECONDS=90
+# 3. Increase total timeout: ANALYSIS_TIMEOUT_SECONDS=600
+# 4. Use a faster model: OLLAMA_MODEL=qwen2.5:0.5b
 
 # 💡 LOW MEMORY CONFIGURATION (< 2GB RAM):
 # Uncomment these if you're getting memory errors:

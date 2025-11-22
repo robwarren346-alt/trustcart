@@ -95,9 +95,13 @@ async def analyze_product(request: AnalyzeRequest):
                 timeout=settings.ANALYSIS_TIMEOUT_SECONDS
             )
         except asyncio.TimeoutError:
+            logger.error(f"Analysis timeout after {settings.ANALYSIS_TIMEOUT_SECONDS}s. "
+                        f"Consider: 1) Reducing max_reviews, 2) Increasing ANALYSIS_TIMEOUT_SECONDS env var, "
+                        f"3) Using a faster Ollama model, 4) Enabling AI_LOW_MEMORY_MODE")
             raise HTTPException(
                 status_code=504,
-                detail=f"Analysis timed out after {settings.ANALYSIS_TIMEOUT_SECONDS} seconds"
+                detail=(f"Analysis timed out after {settings.ANALYSIS_TIMEOUT_SECONDS} seconds. "
+                       f"Try reducing max_reviews or increase ANALYSIS_TIMEOUT_SECONDS environment variable.")
             )
         except ValueError as e:
             # Catch ValueError from SSRF check or other validation
