@@ -308,6 +308,10 @@ class AIAnalyzerService:
             logger.info(f"Raw response length: {len(result_text)} chars")
             logger.debug(f"First 200 chars: {result_text[:200]}")
             
+            # Check if response looks valid
+            if "analysis failed" in result_text.lower() or "using default" in result_text.lower():
+                logger.warning("AI returned fallback/error message instead of proper analysis")
+            
             if not result_text or len(result_text) < 10:
                 logger.error(f"Empty or too short response! Full response: {response}")
                 raise ValueError("Model returned empty response")
@@ -589,8 +593,13 @@ Reviews to analyze:
         fake_percentage = (fake_count / len(analyses) * 100) if analyses else 0
         genuine_count = len(analyses) - fake_count
 
-        # Overall Verdict (narrative style)
-        if overall_score >= 0.8:
+        # Overall Verdict (narrative style) - check if AI actually analyzed
+        # Detect if we got real AI analysis (not just 0.5 defaults)
+        got_real_analysis = any(a.trust_score != 0.5 for a in analyses)
+        
+        if not got_real_analysis and overall_score == 0.5:
+            overall_verdict = "AI analysis unavailable - using basic pattern detection. Results may be less accurate than full analysis."
+        elif overall_score >= 0.8:
             overall_verdict = "The vast majority of reviews appear genuine, with strong indicators of authentic customer experiences."
         elif overall_score >= 0.7:
             overall_verdict = "Most reviews appear genuine, with only minor inconsistencies detected."
@@ -634,12 +643,28 @@ Reviews to analyze:
         if not legitimate_signals:
             legitimate_signals.append("Limited authentic signals detected in review patterns.")
 
-        # Determine what appears suspicious (negative signals)
+        # Determine what appears suspicious (negative signals) - ONLY meaningful AI findings
         suspicious_signals = []
         
-        # Analyze common red flags
-        if flag_counts:
+        # Filter out technical/fallback messages from red flags
+        filtered_flags = []
+        for flag in all_red_flags:
+            flag_lower = flag.lower()
+            # Skip technical error messages and fallback indicators
+            if any(skip in flag_lower for skip in [
+                'analysis failed', 'parsing error', 'not analyzed',
+                'using default', 'could not analyze', 'memory error',
+                'timeout', 'error'
+            ]):
+                continue
+            filtered_flags.append(flag)
+        
+        # Re-count after filtering
+        if filtered_flags:
+            from collections import Counter
+            flag_counts = Counter(filtered_flags)
             top_flags = flag_counts.most_common(5)
+            
             for flag, count in top_flags[:3]:
                 percentage = (count / len(analyses) * 100)
                 if percentage >= 20:
@@ -653,14 +678,26 @@ Reviews to analyze:
                     else:
                         suspicious_signals.append(f"{flag} ({count} reviews, {percentage:.0f}%).")
         
-        if fake_percentage > 30:
+        # Only show fake percentage if it's from real AI analysis (not all defaults)
+        if fake_percentage > 30 and len(filtered_flags) > 0:
             suspicious_signals.append(f"High concentration of potentially fake reviews ({fake_percentage:.0f}% flagged).")
         
-        if not suspicious_signals:
-            suspicious_signals.append("No significant suspicious patterns detected.")
+        # If no AI findings at all, don't claim "no suspicious patterns"
+        if not suspicious_signals and len(filtered_flags) == 0:
+            # Check if we got any real AI analysis or just defaults
+            real_analysis = any(a.trust_score != 0.5 or len(a.red_flags) > 0 for a in analyses)
+            if real_analysis:
+                suspicious_signals.append("No significant suspicious patterns detected.")
+            else:
+                suspicious_signals.append("Unable to perform detailed AI analysis - relying on basic pattern detection.")
 
-        # Final recommendation (narrative)
-        if overall_score >= 0.75:
+        # Final recommendation (narrative) - consider if AI analysis was successful
+        real_analysis = any(a.trust_score != 0.5 or len(filtered_flags) > 0 for a in analyses)
+        
+        if not real_analysis:
+            # AI analysis failed, be more cautious
+            final_verdict = "AI analysis was limited. Recommend checking review content manually and verifying through multiple sources."
+        elif overall_score >= 0.75:
             final_verdict = "The product appears generally trustworthy with predominantly authentic customer reviews."
         elif overall_score >= 0.6:
             final_verdict = "The product appears moderately trustworthy, though some reviews show signs of manipulation. Exercise normal caution."

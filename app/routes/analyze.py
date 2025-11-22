@@ -176,22 +176,45 @@ async def _process_analysis(product_data, request, ai_analyzer):
         reasons.append(f"  • {signal}")
     reasons.append("")
     
-    # Section 4: What Appears Suspicious (combine AI + scraper findings)
-    suspicious_items = list(ai_summary["suspicious_signals"])
+    # Section 4: What Appears Suspicious (combine AI + scraper findings intelligently)
+    suspicious_items = []
     
-    # Add product-level red flags to suspicious list
+    # Add AI findings (already filtered for technical messages)
+    suspicious_items.extend(ai_summary["suspicious_signals"])
+    
+    # Add product-level red flags (from scraper)
     if product_data.red_flags:
+        # Filter out technical/verbose scraper messages
         for flag in product_data.red_flags[:3]:  # Top 3 product issues
-            suspicious_items.append(flag)
+            # Make it more user-friendly
+            if 'duplicate' in flag.lower():
+                suspicious_items.append(flag)
+            elif 'same' in flag.lower() and 'rating' in flag.lower():
+                suspicious_items.append(flag)
+            elif 'missing' not in flag.lower():  # Skip "missing" items unless critical
+                suspicious_items.append(flag)
     
-    # Add seller-level red flags
+    # Add seller-level red flags (only critical ones)
     if product_data.seller and product_data.seller.red_flags:
         for flag in product_data.seller.red_flags[:2]:  # Top 2 seller issues
-            suspicious_items.append(f"Seller concern: {flag}")
+            if 'missing' in flag.lower() and 'contact' in flag.lower():
+                suspicious_items.append("Seller has no visible contact information")
+            elif 'new seller' in flag.lower():
+                suspicious_items.append("Recently established seller (limited history)")
+            else:
+                suspicious_items.append(f"Seller: {flag}")
     
     reasons.append("🚨 What Appears Suspicious")
     if suspicious_items:
-        for item in suspicious_items[:6]:  # Limit to top 6 total
+        # Deduplicate and limit
+        seen = set()
+        unique_items = []
+        for item in suspicious_items:
+            if item not in seen:
+                seen.add(item)
+                unique_items.append(item)
+        
+        for item in unique_items[:6]:  # Limit to top 6 total
             reasons.append(f"  • {item}")
     else:
         reasons.append("  • No significant suspicious patterns detected.")
