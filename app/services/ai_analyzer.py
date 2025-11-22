@@ -401,7 +401,17 @@ class AIAnalyzerService:
                 messages=[
                     {
                         'role': 'system',
-                        'content': 'You are a review authenticity analyzer. Output only valid JSON.'
+                        'content': '''You are TrustCart's Review Analysis AI.
+
+Your job is to analyze product reviews, detect fake or manipulated reviews, and identify suspicious patterns.
+
+Analyze reviews deeply using:
+- Linguistic patterns (generic language, repetition, AI-generated text)
+- Timing patterns (review clusters, suspicious dates)
+- Reviewer behavior (posting frequency, authenticity signals)
+- Content quality (detail level, specificity, genuine experiences)
+
+Be objective, precise, and professional. Output only valid JSON in the requested format.'''
                     },
                     {
                         'role': 'user',
@@ -425,24 +435,34 @@ class AIAnalyzerService:
 
     def _create_analysis_prompt(self, reviews: List[str]) -> str:
         """
-        Ultra-optimized prompt - minimal tokens, maximum clarity
-        Removed verbose reasoning to save tokens and speed up generation
+        TrustCart-style analysis prompt - professional and thorough
         """
-        prompt = """Analyze review authenticity. Output ONLY JSON:
-{"r":[{"i":0,"s":0.8,"f":0,"flags":[]}]}
+        prompt = """Analyze each review for authenticity. Look for:
+- Generic/repetitive language
+- AI-generated patterns
+- Suspicious timing
+- Lack of specific details
+- Fake review indicators
 
-Keys: i=index, s=score(0-1), f=fake(0/1), flags=issues
+Output ONLY valid JSON:
+{"r":[{"i":0,"s":0.8,"f":0,"flags":["issue1","issue2"]}]}
 
-Reviews:
+Keys:
+- i: review index (0-based)
+- s: trust score 0.0-1.0 (1.0=genuine, 0.0=fake)
+- f: is_fake (1=fake, 0=genuine)
+- flags: array of specific issues found (or empty if clean)
+
+Reviews to analyze:
 """
         for i, review in enumerate(reviews):
-            # Intelligently truncate - keep more context (800 chars for better analysis)
+            # Keep substantial context for better analysis (800 chars)
             review_text = review[:800] if len(review) > 800 else review
             # Remove extra whitespace for token efficiency
             review_text = ' '.join(review_text.split())
-            prompt += f"{i}:{review_text}\n"
+            prompt += f"\n{i}: {review_text}"
 
-        prompt += "JSON:"
+        prompt += "\n\nOutput JSON now:"
         return prompt
 
     def _fast_sanitize_json(self, text: str) -> str:
