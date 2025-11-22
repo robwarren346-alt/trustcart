@@ -126,7 +126,66 @@
       border-radius: 16px;
       background: rgba(248, 250, 252, 0.04);
       border: 1px solid rgba(148, 163, 184, 0.18);
-      line-height: 1.55;
+      line-height: 1.6;
+      white-space: pre-wrap;
+      font-family: inherit;
+    }
+    /* Section headers */
+    ul.reasons li.section-header {
+      background: rgba(56, 189, 248, 0.08);
+      border-color: rgba(56, 189, 248, 0.3);
+      font-weight: 600;
+      padding: 0.9rem 1.2rem;
+    }
+    /* Main assessment */
+    ul.reasons li.assessment {
+      background: rgba(14, 165, 233, 0.1);
+      border-color: rgba(14, 165, 233, 0.35);
+      font-weight: 600;
+      font-size: 1.05rem;
+    }
+    /* High trust - green */
+    ul.reasons li.assessment.trust-high {
+      background: rgba(34, 197, 94, 0.1);
+      border-color: rgba(34, 197, 94, 0.4);
+      color: #86efac;
+    }
+    /* Medium trust - yellow */
+    ul.reasons li.assessment.trust-medium {
+      background: rgba(250, 204, 21, 0.1);
+      border-color: rgba(250, 204, 21, 0.4);
+      color: #fde047;
+    }
+    /* Low trust - orange/red */
+    ul.reasons li.assessment.trust-low {
+      background: rgba(249, 115, 22, 0.1);
+      border-color: rgba(249, 115, 22, 0.4);
+      color: #fdba74;
+    }
+    ul.reasons li.assessment.trust-very-low {
+      background: rgba(239, 68, 68, 0.1);
+      border-color: rgba(239, 68, 68, 0.4);
+      color: #fca5a5;
+    }
+    /* Recommendation */
+    ul.reasons li.recommendation {
+      background: rgba(168, 85, 247, 0.08);
+      border-color: rgba(168, 85, 247, 0.3);
+      font-weight: 600;
+    }
+    /* Indented items */
+    ul.reasons li.indent {
+      padding-left: 2rem;
+      background: rgba(248, 250, 252, 0.02);
+      border-left: 3px solid rgba(148, 163, 184, 0.3);
+      border-radius: 8px;
+    }
+    /* Empty spacing lines */
+    ul.reasons li.spacer {
+      padding: 0;
+      border: none;
+      background: none;
+      height: 0.5rem;
     }
     .error {
       margin-top: 1.5rem;
@@ -163,7 +222,7 @@
 <body>
   <main class="card">
     <h1>TrustCart Review Scanner</h1>
-    <p class="subtitle">Drop a product link and we'll score its reviews using Ollama AI.</p>
+    <p class="subtitle">Analyze product reviews for authenticity using AI-powered fake review detection.</p>
 
     <form id="analysis-form" novalidate>
       <div class="form-row">
@@ -186,7 +245,7 @@
     <section class="results" id="results">
       <p class="score" id="trust-score">0%</p>
       <p class="meta" id="meta"></p>
-      <h3>Top Signals</h3>
+      <h3>Analysis Results</h3>
       <ul class="reasons" id="reasons"></ul>
     </section>
 
@@ -253,21 +312,53 @@
         const trustScore = Math.round((data.trust_score || 0) * 100);
         const fakePercentage = data.fake_percentage ?? 0;
         const totalReviews = data.total_reviews_analyzed ?? 0;
-        const topReasons = Array.isArray(data.reasons) ? data.reasons.slice(0, 3) : [];
+        const allReasons = Array.isArray(data.reasons) ? data.reasons : [];
 
         scoreEl.textContent = `${trustScore}%`;
         scoreEl.className = `score ${classifyScore(trustScore / 100)}`;
         metaEl.textContent = `${totalReviews} review${totalReviews === 1 ? '' : 's'} analyzed • ${fakePercentage.toFixed(1)}% flagged as risky`;
 
         reasonsList.innerHTML = '';
-        if (!topReasons.length) {
-          topReasons.push('No major red flags detected — results look genuine!');
-        }
-        topReasons.forEach((reason) => {
+        if (!allReasons.length) {
           const li = document.createElement('li');
-          li.textContent = reason;
+          li.textContent = '✅ No major red flags detected — results look genuine!';
+          li.className = 'assessment trust-high';
           reasonsList.appendChild(li);
-        });
+        } else {
+          allReasons.forEach((reason) => {
+            // Handle empty lines (spacing)
+            if (!reason || reason.trim() === '') {
+              const li = document.createElement('li');
+              li.className = 'spacer';
+              reasonsList.appendChild(li);
+              return;
+            }
+
+            const li = document.createElement('li');
+            li.textContent = reason;
+
+            // Classify the line type for styling
+            if (reason.match(/^(✅|⚠️|🚨|❌)/)) {
+              // Main assessment
+              li.className = 'assessment';
+              if (reason.startsWith('✅')) li.className += ' trust-high';
+              else if (reason.startsWith('⚠️')) li.className += ' trust-medium';
+              else if (reason.startsWith('🚨')) li.className += ' trust-low';
+              else if (reason.startsWith('❌')) li.className += ' trust-very-low';
+            } else if (reason.match(/^(🔍|🔎|🏪|ℹ️|🔴|⚡)/)) {
+              // Section headers or important notes
+              li.className = 'section-header';
+            } else if (reason.match(/^(💚|💛|⚠️).*Recommendation/)) {
+              // Recommendations
+              li.className = 'recommendation';
+            } else if (reason.startsWith('  •')) {
+              // Indented bullet points
+              li.className = 'indent';
+            }
+
+            reasonsList.appendChild(li);
+          });
+        }
 
         resultsSection.style.display = 'block';
       } catch (error) {
