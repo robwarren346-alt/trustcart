@@ -155,36 +155,51 @@ async def _process_analysis(product_data, request, ai_analyzer):
     logger.info(f"Analyzing {len(review_texts)} reviews")
     review_analyses, overall_score = await ai_analyzer.analyze_reviews(review_texts)
     
-    # Generate summary reasons (combine AI + scraper red flags)
-    ai_reasons = ai_analyzer.summarize_findings(review_analyses, overall_score)
+    # Generate sophisticated AI summary
+    ai_summary = ai_analyzer.summarize_findings(review_analyses, overall_score)
     
-    # Add scraper-detected red flags to reasons (organized and clean)
-    scraper_reasons = []
+    # Build narrative-style reasons list
+    reasons = []
     
-    # Product-level flags
+    # Section 1: Overall Verdict
+    reasons.append("📊 Overall Verdict")
+    reasons.append(ai_summary["overall_verdict"])
+    reasons.append("")
+    
+    # Section 2: Suspicious Review Ratio
+    reasons.append(f"⚠️ Suspicious Review Ratio: {ai_summary['suspicious_percentage']:.0f}%")
+    reasons.append("")
+    
+    # Section 3: What Appears Legitimate
+    reasons.append("✅ What Appears Legitimate")
+    for signal in ai_summary["legitimate_signals"]:
+        reasons.append(f"  • {signal}")
+    reasons.append("")
+    
+    # Section 4: What Appears Suspicious (combine AI + scraper findings)
+    suspicious_items = list(ai_summary["suspicious_signals"])
+    
+    # Add product-level red flags to suspicious list
     if product_data.red_flags:
-        scraper_reasons.append("")  # Spacing
-        scraper_reasons.append(f"🔎 Product Analysis ({len(product_data.red_flags)} issues found):")
-        for flag in product_data.red_flags[:5]:  # Show top 5
-            scraper_reasons.append(f"  • {flag}")
+        for flag in product_data.red_flags[:3]:  # Top 3 product issues
+            suspicious_items.append(flag)
     
-    # Seller-level flags
+    # Add seller-level red flags
     if product_data.seller and product_data.seller.red_flags:
-        scraper_reasons.append("")  # Spacing
-        scraper_reasons.append(f"🏪 Seller Analysis ({len(product_data.seller.red_flags)} issues):")
-        for flag in product_data.seller.red_flags[:3]:  # Show top 3
-            scraper_reasons.append(f"  • {flag}")
+        for flag in product_data.seller.red_flags[:2]:  # Top 2 seller issues
+            suspicious_items.append(f"Seller concern: {flag}")
     
-    # Combine all reasons (AI first, then scraper details)
-    reasons = ai_reasons + scraper_reasons
+    reasons.append("🚨 What Appears Suspicious")
+    if suspicious_items:
+        for item in suspicious_items[:6]:  # Limit to top 6 total
+            reasons.append(f"  • {item}")
+    else:
+        reasons.append("  • No significant suspicious patterns detected.")
+    reasons.append("")
     
-    # Add helpful conclusion
-    if overall_score >= 0.7 and not product_data.red_flags:
-        reasons.append("")
-        reasons.append("💚 Recommendation: This product appears trustworthy")
-    elif overall_score < 0.5 or (product_data.red_flags and len(product_data.red_flags) > 3):
-        reasons.append("")
-        reasons.append("⚠️ Recommendation: Exercise caution with this product")
+    # Section 5: Final Verdict
+    reasons.append("🎯 Final Verdict")
+    reasons.append(ai_summary["final_verdict"])
     
     # Create response
     fake_count = sum(1 for a in review_analyses if a.is_fake)

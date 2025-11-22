@@ -6,7 +6,7 @@ import asyncio
 import json
 import hashlib
 import logging
-from typing import List, Tuple, Optional, Dict
+from typing import List, Tuple, Optional, Dict, Any
 from collections import defaultdict
 
 import ollama
@@ -563,55 +563,97 @@ Reviews:
         self,
         analyses: List[ReviewAnalysis],
         overall_score: float
-    ) -> List[str]:
-        """Generate clean, organized summary of AI analysis findings"""
-        reasons: List[str] = []
-
+    ) -> Dict[str, Any]:
+        """Generate sophisticated, narrative-style analysis summary"""
         fake_count = sum(1 for a in analyses if a.is_fake)
         fake_percentage = (fake_count / len(analyses) * 100) if analyses else 0
+        genuine_count = len(analyses) - fake_count
 
-        # Overall Assessment (more descriptive)
+        # Overall Verdict (narrative style)
         if overall_score >= 0.8:
-            reasons.append("✅ High Trust Score - Reviews appear authentic and reliable")
+            overall_verdict = "The vast majority of reviews appear genuine, with strong indicators of authentic customer experiences."
+        elif overall_score >= 0.7:
+            overall_verdict = "Most reviews appear genuine, with only minor inconsistencies detected."
         elif overall_score >= 0.6:
-            reasons.append("⚠️ Moderate Trust - Some concerns detected, verify carefully")
+            overall_verdict = "The majority of reviews appear genuine, with a moderate amount showing suspicious patterns."
+        elif overall_score >= 0.5:
+            overall_verdict = "Reviews show mixed signals - roughly half appear genuine while others raise concerns."
         elif overall_score >= 0.4:
-            reasons.append("🚨 Low Trust - Multiple fake review indicators found")
+            overall_verdict = "Significant concerns detected - many reviews display characteristics typical of fake or manipulated content."
         else:
-            reasons.append("❌ Very Low Trust - High likelihood of fake reviews")
+            overall_verdict = "High likelihood of review manipulation - the majority of reviews show strong indicators of being fake or incentivized."
 
-        # Fake Review Statistics (only if significant)
-        if fake_percentage > 50:
-            reasons.append(f"🔴 Critical: {fake_percentage:.0f}% of reviews flagged as fake")
-        elif fake_percentage > 30:
-            reasons.append(f"⚠️ Warning: {fake_percentage:.0f}% of reviews show suspicious patterns")
-        elif fake_percentage > 10:
-            reasons.append(f"⚡ Note: {fake_percentage:.0f}% of reviews flagged for review")
-        elif fake_count > 0:
-            reasons.append(f"ℹ️ {fake_count} review(s) out of {len(analyses)} flagged as potentially fake")
-
-        # Common Issues (top red flags from AI)
+        # Collect red flags by category
         all_red_flags = []
         for analysis in analyses:
             all_red_flags.extend(analysis.red_flags)
 
-        if all_red_flags:
-            from collections import Counter
-            flag_counts = Counter(all_red_flags)
-            
-            # Group by severity/type
-            top_flags = flag_counts.most_common(5)
-            if top_flags:
-                reasons.append("")  # Spacing
-                reasons.append("🔍 Common Issues Detected:")
-                for flag, count in top_flags[:3]:
-                    percentage = (count / len(analyses) * 100)
-                    if percentage >= 50:
-                        reasons.append(f"  • {flag} ({count} reviews, {percentage:.0f}%)")
-                    else:
-                        reasons.append(f"  • {flag} ({count} reviews)")
+        from collections import Counter
+        flag_counts = Counter(all_red_flags)
+        
+        # Determine what appears legitimate (positive signals)
+        legitimate_signals = []
+        
+        if genuine_count > len(analyses) * 0.5:
+            legitimate_signals.append(f"Reviews include detailed product usage experiences ({genuine_count} genuine reviews).")
+        
+        # Check for specific positive patterns
+        has_verified = any('verified' in a.review_text.lower() for a in analyses)
+        has_details = any(len(a.review_text) > 100 for a in analyses)
+        has_mixed_ratings = len(set(a.review_rating for a in analyses if a.review_rating)) > 2
+        
+        if has_verified:
+            legitimate_signals.append("Multiple verified purchase reviews with consistent experiences.")
+        if has_details:
+            legitimate_signals.append("Detailed descriptions with specific product features mentioned.")
+        if has_mixed_ratings and overall_score >= 0.6:
+            legitimate_signals.append("Balanced rating distribution suggests authentic customer feedback.")
+        
+        if not legitimate_signals:
+            legitimate_signals.append("Limited authentic signals detected in review patterns.")
 
-        return reasons
+        # Determine what appears suspicious (negative signals)
+        suspicious_signals = []
+        
+        # Analyze common red flags
+        if flag_counts:
+            top_flags = flag_counts.most_common(5)
+            for flag, count in top_flags[:3]:
+                percentage = (count / len(analyses) * 100)
+                if percentage >= 20:
+                    # Make it more descriptive
+                    if 'generic' in flag.lower() or 'similar' in flag.lower():
+                        suspicious_signals.append(f"Repeated phrases and generic language across {count} reviews.")
+                    elif 'short' in flag.lower():
+                        suspicious_signals.append(f"Unusually brief reviews lacking specific details ({count} instances).")
+                    elif 'pattern' in flag.lower() or 'suspicious' in flag.lower():
+                        suspicious_signals.append(f"Reviewers showing abnormal posting patterns ({count} reviews).")
+                    else:
+                        suspicious_signals.append(f"{flag} ({count} reviews, {percentage:.0f}%).")
+        
+        if fake_percentage > 30:
+            suspicious_signals.append(f"High concentration of potentially fake reviews ({fake_percentage:.0f}% flagged).")
+        
+        if not suspicious_signals:
+            suspicious_signals.append("No significant suspicious patterns detected.")
+
+        # Final recommendation (narrative)
+        if overall_score >= 0.75:
+            final_verdict = "The product appears generally trustworthy with predominantly authentic customer reviews."
+        elif overall_score >= 0.6:
+            final_verdict = "The product appears moderately trustworthy, though some reviews show signs of manipulation. Exercise normal caution."
+        elif overall_score >= 0.4:
+            final_verdict = "Exercise caution - while some reviews appear genuine, there are significant indicators of review manipulation."
+        else:
+            final_verdict = "High risk of review manipulation detected. Recommend verifying product quality through alternative sources before purchase."
+
+        return {
+            "overall_verdict": overall_verdict,
+            "suspicious_percentage": fake_percentage,
+            "legitimate_signals": legitimate_signals,
+            "suspicious_signals": suspicious_signals,
+            "final_verdict": final_verdict
+        }
 
 
 _ai_analyzer_service: Optional[AIAnalyzerService] = None

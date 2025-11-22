@@ -132,10 +132,12 @@
     }
     /* Section headers */
     ul.reasons li.section-header {
-      background: rgba(56, 189, 248, 0.08);
-      border-color: rgba(56, 189, 248, 0.3);
-      font-weight: 600;
+      background: rgba(56, 189, 248, 0.12);
+      border-color: rgba(56, 189, 248, 0.4);
+      font-weight: 700;
+      font-size: 1.05rem;
       padding: 0.9rem 1.2rem;
+      color: #7dd3fc;
     }
     /* Main assessment */
     ul.reasons li.assessment {
@@ -243,9 +245,10 @@
     <div class="error" id="error-box"></div>
 
     <section class="results" id="results">
+      <h3 id="product-title" style="margin: 0 0 1rem 0; color: #e2e8f0; font-size: 1.25rem; font-weight: 600;"></h3>
       <p class="score" id="trust-score">0%</p>
       <p class="meta" id="meta"></p>
-      <h3>Analysis Results</h3>
+      <h3 style="margin-top: 2rem;">Fake Review Detection Summary</h3>
       <ul class="reasons" id="reasons"></ul>
     </section>
 
@@ -313,10 +316,20 @@
         const fakePercentage = data.fake_percentage ?? 0;
         const totalReviews = data.total_reviews_analyzed ?? 0;
         const allReasons = Array.isArray(data.reasons) ? data.reasons : [];
+        const productTitle = data.product_title || '';
 
-        scoreEl.textContent = `${trustScore}%`;
+        // Set product title if available
+        const productTitleEl = document.getElementById('product-title');
+        if (productTitle) {
+          productTitleEl.textContent = `Product: ${productTitle}`;
+          productTitleEl.style.display = 'block';
+        } else {
+          productTitleEl.style.display = 'none';
+        }
+
+        scoreEl.textContent = `Trust Score: ${trustScore}/100`;
         scoreEl.className = `score ${classifyScore(trustScore / 100)}`;
-        metaEl.textContent = `${totalReviews} review${totalReviews === 1 ? '' : 's'} analyzed • ${fakePercentage.toFixed(1)}% flagged as risky`;
+        metaEl.textContent = `${totalReviews} review${totalReviews === 1 ? '' : 's'} analyzed • ${fakePercentage.toFixed(1)}% flagged as suspicious`;
 
         reasonsList.innerHTML = '';
         if (!allReasons.length) {
@@ -338,22 +351,29 @@
             li.textContent = reason;
 
             // Classify the line type for styling
-            if (reason.match(/^(✅|⚠️|🚨|❌)/)) {
-              // Main assessment
-              li.className = 'assessment';
-              if (reason.startsWith('✅')) li.className += ' trust-high';
-              else if (reason.startsWith('⚠️')) li.className += ' trust-medium';
-              else if (reason.startsWith('🚨')) li.className += ' trust-low';
-              else if (reason.startsWith('❌')) li.className += ' trust-very-low';
-            } else if (reason.match(/^(🔍|🔎|🏪|ℹ️|🔴|⚡)/)) {
-              // Section headers or important notes
-              li.className = 'section-header';
-            } else if (reason.match(/^(💚|💛|⚠️).*Recommendation/)) {
-              // Recommendations
-              li.className = 'recommendation';
+            // Section Headers (narrative sections)
+            if (reason.match(/^(📊|⚠️|✅|🚨|🎯|🔍|🔎|🏪)/)) {
+              // Check if it's a section header (title) vs content
+              if (reason.match(/^(📊 Overall Verdict|⚠️ Suspicious Review Ratio|✅ What Appears Legitimate|🚨 What Appears Suspicious|🎯 Final Verdict)/)) {
+                li.className = 'section-header';
+              } else if (reason.startsWith('  •')) {
+                // Bullet point
+                li.className = 'indent';
+              } else {
+                // Narrative text (verdict statements)
+                li.className = 'assessment';
+                const score = trustScore / 100;
+                if (score >= 0.75) li.className += ' trust-high';
+                else if (score >= 0.6) li.className += ' trust-medium';
+                else if (score >= 0.4) li.className += ' trust-low';
+                else li.className += ' trust-very-low';
+              }
             } else if (reason.startsWith('  •')) {
               // Indented bullet points
               li.className = 'indent';
+            } else {
+              // Default narrative text
+              li.className = 'assessment';
             }
 
             reasonsList.appendChild(li);
