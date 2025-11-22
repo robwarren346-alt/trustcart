@@ -620,14 +620,16 @@ Reviews to analyze:
         # Check for specific positive patterns
         has_verified = any('verified' in a.review_text.lower() for a in analyses)
         has_details = any(len(a.review_text) > 100 for a in analyses)
-        has_mixed_ratings = len(set(a.review_rating for a in analyses if a.review_rating)) > 2
+        # Check for varied content (not all identical trust scores)
+        trust_scores = [a.trust_score for a in analyses]
+        has_variation = len(set(trust_scores)) > 2 and max(trust_scores) - min(trust_scores) > 0.3
         
         if has_verified:
             legitimate_signals.append("Multiple verified purchase reviews with consistent experiences.")
         if has_details:
             legitimate_signals.append("Detailed descriptions with specific product features mentioned.")
-        if has_mixed_ratings and overall_score >= 0.6:
-            legitimate_signals.append("Balanced rating distribution suggests authentic customer feedback.")
+        if has_variation and overall_score >= 0.6:
+            legitimate_signals.append("Varied review perspectives suggest authentic customer feedback.")
         
         if not legitimate_signals:
             legitimate_signals.append("Limited authentic signals detected in review patterns.")
