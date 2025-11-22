@@ -65,22 +65,24 @@ class CacheService:
         )
         self.client = AsyncRedis(connection_pool=self.pool)
     
-    def _get_cache_key(self, product_url: str) -> str:
-        """Generate cache key for product URL"""
-        # Use hash to avoid cache key injection and size issues
-        url_hash = hashlib.sha256(product_url.encode('utf-8')).hexdigest()
+    def _get_cache_key(self, product_url: str, max_reviews: Optional[int] = None) -> str:
+        """Generate cache key for product URL + max_reviews"""
+        # Include max_reviews in cache key to avoid returning wrong cached results
+        cache_input = f"{product_url}:{max_reviews if max_reviews else 'all'}"
+        url_hash = hashlib.sha256(cache_input.encode('utf-8')).hexdigest()
         return f"tc:a:{url_hash}"  # Shorter key prefix for efficiency
     
     def _get_review_cache_key(self, review_hash: str) -> str:
         """Generate cache key for individual review"""
         return f"tc:r:{review_hash}"  # tc = trustcart, r = review
     
-    async def get_analysis(self, product_url: str) -> Optional[Dict[str, Any]]:
+    async def get_analysis(self, product_url: str, max_reviews: Optional[int] = None) -> Optional[Dict[str, Any]]:
         """
         Get cached analysis result - OPTIMIZED
         
         Args:
             product_url: Product URL to lookup
+            max_reviews: Max reviews parameter (must match to get correct cache)
         
         Returns:
             Cached analysis or None
@@ -89,7 +91,7 @@ class CacheService:
             return None
         
         try:
-            cache_key = self._get_cache_key(product_url)
+            cache_key = self._get_cache_key(product_url, max_reviews)
             cached_data = await self.client.get(cache_key)
             
             if cached_data:
@@ -155,6 +157,7 @@ class CacheService:
         self,
         product_url: str,
         analysis: Dict[str, Any],
+        max_reviews: Optional[int] = None,
         ttl: Optional[int] = None
     ) -> bool:
         """
@@ -163,6 +166,7 @@ class CacheService:
         Args:
             product_url: Product URL
             analysis: Analysis data to cache
+            max_reviews: Max reviews parameter for cache key
             ttl: Time-to-live in seconds (defaults to settings value)
         
         Returns:
@@ -172,7 +176,7 @@ class CacheService:
             return False
         
         try:
-            cache_key = self._get_cache_key(product_url)
+            cache_key = self._get_cache_key(product_url, max_reviews)
             ttl = ttl or settings.CACHE_TTL_SECONDS
             
             # Use faster JSON serializer if available
@@ -234,12 +238,13 @@ class CacheService:
             logger.error(f"Batch cache set error: {e}")
             return False
     
-    async def delete_analysis(self, product_url: str) -> bool:
+    async def delete_analysis(self, product_url: str, max_reviews: Optional[int] = None) -> bool:
         """
         Delete cached analysis
         
         Args:
             product_url: Product URL to delete
+            max_reviews: Max reviews parameter (None = delete all variants)
         
         Returns:
             True if successful, False otherwise
@@ -248,9 +253,10 @@ class CacheService:
             return False
         
         try:
-            cache_key = self._get_cache_key(product_url)
+            # If max_reviews is None, delete the 'all' variant as default
+            cache_key = self._get_cache_key(product_url, max_reviews)
             await self.client.delete(cache_key)
-            logger.info(f"Deleted cache for: {product_url}")
+            logger.info(f"Deleted cache for: {product_url} (max_reviews={max_reviews})")
             return True
         except Exception as e:
             logger.error(f"Cache delete error: {e}")

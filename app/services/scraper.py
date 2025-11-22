@@ -472,9 +472,9 @@ class ScraperService:
             if has_indicator and 15 <= len(chunk) <= 2000:
                 current_chunk.append(chunk)
                 
-                # If we've accumulated enough text (or hit a stopping point), create a review
+                # If we've accumulated enough text, create a review
                 combined_text = ' '.join(current_chunk)
-                if len(combined_text) >= 30 or '\n' in chunk:
+                if len(combined_text) >= 30:
                     reviews.append(ReviewData(
                         reviewer_name=None,
                         review_text=combined_text[:1000],

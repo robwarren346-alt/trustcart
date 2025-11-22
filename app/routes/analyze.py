@@ -72,10 +72,13 @@ async def analyze_product(request: AnalyzeRequest):
         
         # Wrap entire analysis in timeout
         async def perform_analysis():
-            # Check cache first
-            cached_result = await cache_service.get_analysis(request.product_url)
+            # Check cache first (include max_reviews in cache key)
+            cached_result = await cache_service.get_analysis(
+                str(request.product_url),
+                request.max_reviews
+            )
             if cached_result:
-                logger.info(f"Returning cached analysis for: {request.product_url}")
+                logger.info(f"Returning cached analysis for: {request.product_url} (max_reviews={request.max_reviews})")
                 return ProductAnalysisResponse(**cached_result)
             
             # Scrape complete product data
@@ -135,8 +138,14 @@ async def _process_analysis(product_data, request, ai_analyzer):
         f"Red flags: {len(product_data.red_flags)}"
     )
     
-    # Extract review texts for AI analysis
-    review_texts = [r.review_text for r in product_data.reviews]
+    # Extract review texts for AI analysis (filter out empty/invalid ones)
+    review_texts = []
+    for r in product_data.reviews:
+        if r.review_text and len(r.review_text.strip()) >= 10:
+            review_texts.append(r.review_text.strip())
+    
+    if not review_texts:
+        raise ValueError("No valid reviews found (all reviews too short or empty)")
     
     # Analyze reviews with AI
     logger.info(f"Analyzing {len(review_texts)} reviews")
@@ -183,11 +192,12 @@ async def _process_analysis(product_data, request, ai_analyzer):
     except Exception as storage_error:
         logger.warning(f"Failed to persist analysis history: {storage_error}")
     
-    # Cache result (best-effort)
+    # Cache result (best-effort, include max_reviews in cache key)
     try:
         await cache_service.set_analysis(
             str(request.product_url),
-            analysis_response.model_dump(mode="json")
+            analysis_response.model_dump(mode="json"),
+            max_reviews=request.max_reviews
         )
     except Exception as cache_error:
         logger.warning(f"Failed to cache analysis: {cache_error}")

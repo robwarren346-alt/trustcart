@@ -77,21 +77,40 @@ class AIAnalyzerService:
         - Concurrent batch processing
         - Faster JSON parsing with orjson
         """
-        logger.info("Analyzing %d reviews with Ollama AI (optimized)", len(reviews))
+        if not reviews:
+            logger.warning("No reviews provided for analysis")
+            return [], 0.0
         
-        # Step 1: Check cache for each review
+        # Validate and clean reviews before processing
+        valid_reviews = []
+        valid_indices = []
+        for idx, review in enumerate(reviews):
+            if review and isinstance(review, str) and len(review.strip()) >= 10:
+                valid_reviews.append(review.strip())
+                valid_indices.append(idx)
+            else:
+                logger.debug(f"Skipping invalid review at index {idx} (too short or empty)")
+        
+        if not valid_reviews:
+            logger.warning("No valid reviews found after filtering")
+            return [], 0.0
+        
+        logger.info("Analyzing %d valid reviews (filtered from %d) with Ollama AI (optimized)", 
+                   len(valid_reviews), len(reviews))
+        
+        # Step 1: Check cache for each valid review
         cached_analyses = []
         reviews_to_analyze = []
         review_indices = []
         
-        for idx, review in enumerate(reviews):
+        for idx, review in enumerate(valid_reviews):
             review_hash = self._hash_review(review)
             if review_hash in self._review_cache:
-                cached_analyses.append((idx, self._review_cache[review_hash]))
+                cached_analyses.append((valid_indices[idx], self._review_cache[review_hash]))
                 self._cache_hits += 1
             else:
                 reviews_to_analyze.append(review)
-                review_indices.append(idx)
+                review_indices.append(valid_indices[idx])
                 self._cache_misses += 1
         
         if self._cache_hits > 0:
@@ -158,24 +177,30 @@ class AIAnalyzerService:
             review_hash = self._hash_review(reviews[idx])
             self._review_cache[review_hash] = analysis
         
-        # Fill any missing with defaults (shouldn't happen but safety)
+        # Fill any missing with defaults (for invalid/skipped reviews)
         for i, analysis in enumerate(all_analyses):
             if analysis is None:
+                # Get original review text (might be empty/invalid)
+                original_text = reviews[i] if i < len(reviews) else ""
                 all_analyses[i] = ReviewAnalysis(
-                    review_text=reviews[i][:1000],
+                    review_text=original_text[:1000] if original_text else "[Empty review]",
                     trust_score=0.5,
                     is_fake=False,
-                    red_flags=["Analysis failed"],
-                    reasoning="Could not analyze"
+                    red_flags=["Review too short or empty - not analyzed"],
+                    reasoning="Skipped due to insufficient content"
                 )
         
         # Step 4: Calculate overall score
         if all_analyses:
             total_weight = sum(len(a.review_text) for a in all_analyses)
-            weighted_score = sum(
-                a.trust_score * len(a.review_text) for a in all_analyses
-            ) / total_weight if total_weight > 0 else 0.0
-            overall_score = weighted_score
+            if total_weight > 0:
+                weighted_score = sum(
+                    a.trust_score * len(a.review_text) for a in all_analyses
+                ) / total_weight
+                overall_score = weighted_score
+            else:
+                # Fallback to simple average if all reviews have 0 length
+                overall_score = sum(a.trust_score for a in all_analyses) / len(all_analyses)
         else:
             overall_score = 0.0
 
@@ -359,8 +384,8 @@ Keys: i=index, s=score(0-1), f=fake(0/1), flags=issues
 Reviews:
 """
         for i, review in enumerate(reviews):
-            # Intelligently truncate - keep more context
-            review_text = review[:500] if len(review) > 500 else review
+            # Intelligently truncate - keep more context (800 chars for better analysis)
+            review_text = review[:800] if len(review) > 800 else review
             # Remove extra whitespace for token efficiency
             review_text = ' '.join(review_text.split())
             prompt += f"{i}:{review_text}\n"
@@ -436,8 +461,13 @@ Reviews:
             
             for item in items:
                 # Handle both compact (i, s, f) and verbose (review_index, trust_score, is_fake) formats
-                index = item.get("i", item.get("review_index", 0))
+                index = item.get("i", item.get("review_index"))
                 
+                # Skip items with missing or invalid index
+                if index is None:
+                    logger.warning(f"Skipping analysis item with missing index: {item}")
+                    continue
+                    
                 if 0 <= index < len(reviews):
                     analyses.append(ReviewAnalysis(
                         review_text=reviews[index][:1000],
@@ -446,6 +476,8 @@ Reviews:
                         red_flags=item.get("flags", item.get("red_flags", [])),
                         reasoning=item.get("reasoning", "AI analysis")[:200]  # Shorter reasoning
                     ))
+                else:
+                    logger.warning(f"Index {index} out of range for {len(reviews)} reviews")
 
             # Fill missing analyses with defaults
             while len(analyses) < len(reviews):
