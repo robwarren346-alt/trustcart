@@ -158,20 +158,33 @@ async def _process_analysis(product_data, request, ai_analyzer):
     # Generate summary reasons (combine AI + scraper red flags)
     ai_reasons = ai_analyzer.summarize_findings(review_analyses, overall_score)
     
-    # Add scraper-detected red flags to reasons
+    # Add scraper-detected red flags to reasons (organized and clean)
     scraper_reasons = []
+    
+    # Product-level flags
     if product_data.red_flags:
-        scraper_reasons.append(f"Scraper detected {len(product_data.red_flags)} issue(s)")
-        # Add top 3 most important red flags
-        for flag in product_data.red_flags[:3]:
-            scraper_reasons.append(f"⚠️ {flag}")
+        scraper_reasons.append("")  # Spacing
+        scraper_reasons.append(f"🔎 Product Analysis ({len(product_data.red_flags)} issues found):")
+        for flag in product_data.red_flags[:5]:  # Show top 5
+            scraper_reasons.append(f"  • {flag}")
     
+    # Seller-level flags
     if product_data.seller and product_data.seller.red_flags:
-        for flag in product_data.seller.red_flags[:2]:
-            scraper_reasons.append(f"Seller: {flag}")
+        scraper_reasons.append("")  # Spacing
+        scraper_reasons.append(f"🏪 Seller Analysis ({len(product_data.seller.red_flags)} issues):")
+        for flag in product_data.seller.red_flags[:3]:  # Show top 3
+            scraper_reasons.append(f"  • {flag}")
     
-    # Combine all reasons
-    reasons = scraper_reasons + ai_reasons
+    # Combine all reasons (AI first, then scraper details)
+    reasons = ai_reasons + scraper_reasons
+    
+    # Add helpful conclusion
+    if overall_score >= 0.7 and not product_data.red_flags:
+        reasons.append("")
+        reasons.append("💚 Recommendation: This product appears trustworthy")
+    elif overall_score < 0.5 or (product_data.red_flags and len(product_data.red_flags) > 3):
+        reasons.append("")
+        reasons.append("⚠️ Recommendation: Exercise caution with this product")
     
     # Create response
     fake_count = sum(1 for a in review_analyses if a.is_fake)

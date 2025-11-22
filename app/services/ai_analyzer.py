@@ -564,25 +564,33 @@ Reviews:
         analyses: List[ReviewAnalysis],
         overall_score: float
     ) -> List[str]:
+        """Generate clean, organized summary of AI analysis findings"""
         reasons: List[str] = []
 
         fake_count = sum(1 for a in analyses if a.is_fake)
         fake_percentage = (fake_count / len(analyses) * 100) if analyses else 0
 
+        # Overall Assessment (more descriptive)
         if overall_score >= 0.8:
-            reasons.append("High authenticity - reviews show genuine user experiences")
+            reasons.append("✅ High Trust Score - Reviews appear authentic and reliable")
         elif overall_score >= 0.6:
-            reasons.append("Moderate authenticity - mixed signals detected")
+            reasons.append("⚠️ Moderate Trust - Some concerns detected, verify carefully")
         elif overall_score >= 0.4:
-            reasons.append("Low authenticity - numerous fake review patterns detected")
+            reasons.append("🚨 Low Trust - Multiple fake review indicators found")
         else:
-            reasons.append("Very low authenticity - likely predominantly fake reviews")
+            reasons.append("❌ Very Low Trust - High likelihood of fake reviews")
 
+        # Fake Review Statistics (only if significant)
         if fake_percentage > 50:
-            reasons.append(f"Over {fake_percentage:.1f}% of reviews appear to be fake")
+            reasons.append(f"🔴 Critical: {fake_percentage:.0f}% of reviews flagged as fake")
         elif fake_percentage > 30:
-            reasons.append(f"{fake_percentage:.1f}% of reviews show fake indicators")
+            reasons.append(f"⚠️ Warning: {fake_percentage:.0f}% of reviews show suspicious patterns")
+        elif fake_percentage > 10:
+            reasons.append(f"⚡ Note: {fake_percentage:.0f}% of reviews flagged for review")
+        elif fake_count > 0:
+            reasons.append(f"ℹ️ {fake_count} review(s) out of {len(analyses)} flagged as potentially fake")
 
+        # Common Issues (top red flags from AI)
         all_red_flags = []
         for analysis in analyses:
             all_red_flags.extend(analysis.red_flags)
@@ -590,8 +598,18 @@ Reviews:
         if all_red_flags:
             from collections import Counter
             flag_counts = Counter(all_red_flags)
-            for flag, count in flag_counts.most_common(3):
-                reasons.append(f'"{flag}" found in {count} review(s)')
+            
+            # Group by severity/type
+            top_flags = flag_counts.most_common(5)
+            if top_flags:
+                reasons.append("")  # Spacing
+                reasons.append("🔍 Common Issues Detected:")
+                for flag, count in top_flags[:3]:
+                    percentage = (count / len(analyses) * 100)
+                    if percentage >= 50:
+                        reasons.append(f"  • {flag} ({count} reviews, {percentage:.0f}%)")
+                    else:
+                        reasons.append(f"  • {flag} ({count} reviews)")
 
         return reasons
 
