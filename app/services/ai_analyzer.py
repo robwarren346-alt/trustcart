@@ -7,7 +7,7 @@ import json
 import hashlib
 import logging
 from typing import List, Tuple, Optional, Dict, Any
-from collections import defaultdict
+from collections import defaultdict, OrderedDict
 
 import ollama
 
@@ -19,6 +19,7 @@ except ImportError:
 
 from app.utils.config import get_settings
 from app.utils.logger import logger
+from app.utils.ai_validator import validate_raw_ai_response
 from app.models.schemas import ReviewAnalysis
 
 
@@ -45,8 +46,9 @@ class AIAnalyzerService:
         self.model_index = 0
         self.model_name = self.model_candidates[0]
         
-        # In-memory cache for review analyses (keyed by review hash)
-        self._review_cache: Dict[str, ReviewAnalysis] = {}
+        # In-memory cache for review analyses (keyed by review hash) with simple LRU eviction
+        self._review_cache: "OrderedDict[str, ReviewAnalysis]" = OrderedDict()
+        self._review_cache_max_size: int = 5000
         self._cache_hits = 0
         self._cache_misses = 0
         
@@ -63,6 +65,20 @@ class AIAnalyzerService:
     def _hash_review(self, review_text: str) -> str:
         """Generate hash for review caching"""
         return hashlib.md5(review_text.encode('utf-8')).hexdigest()
+
+    def _cache_review(self, review_hash: str, analysis: ReviewAnalysis) -> None:
+        """
+        Store a review analysis in the local cache with basic LRU eviction.
+        """
+        if review_hash in self._review_cache:
+            # Refresh position
+            self._review_cache.move_to_end(review_hash)
+        self._review_cache[review_hash] = analysis
+
+        # Enforce max size
+        if len(self._review_cache) > self._review_cache_max_size:
+            # Pop least recently used item
+            self._review_cache.popitem(last=False)
 
     async def analyze_reviews(
         self,
@@ -111,6 +127,8 @@ class AIAnalyzerService:
             review_hash = self._hash_review(review)
             if review_hash in self._review_cache:
                 cached_analyses.append((valid_indices[idx], self._review_cache[review_hash]))
+                # Move to end to mark as recently used
+                self._review_cache.move_to_end(review_hash)
                 self._cache_hits += 1
             else:
                 reviews_to_analyze.append(review)
@@ -131,10 +149,11 @@ class AIAnalyzerService:
         
         # Determine concurrency limit based on memory mode
         if self._low_memory_mode:
-            max_concurrent = 1  # Sequential processing in low memory mode
+            max_concurrent = 1  # Sequential in low memory
             logger.info("Low memory mode: Processing batches sequentially")
         else:
-            max_concurrent = min(settings.AI_MAX_CONCURRENT_BATCHES, 
+            # REALISTIC CONCURRENCY - don't overwhelm Ollama
+            max_concurrent = min(4, settings.AI_MAX_CONCURRENT_BATCHES, 
                                (len(reviews_to_analyze) // batch_size) + 1)
         
         # Create concurrent tasks for all batches
@@ -157,8 +176,8 @@ class AIAnalyzerService:
                         try:
                             result = await task
                             batch_results.append(result)
-                        except asyncio.CancelledError:
-                            logger.warning(f"Batch {idx+1} cancelled - stopping remaining batches")
+                        except Exception as e:
+                            logger.error(f"Batch {idx+1} failed: {e}")
                             break
                 else:
                     # Concurrent processing with semaphore
@@ -170,8 +189,8 @@ class AIAnalyzerService:
                     
                     batch_results = await asyncio.gather(*[limited_task(t) for t in tasks], 
                                                         return_exceptions=True)
-            except asyncio.CancelledError:
-                logger.warning("Analysis cancelled (timeout or interruption). Returning partial results from cache.")
+            except Exception as e:
+                logger.error(f"Analysis error: {e}. Returning partial results from cache.")
                 # batch_results will contain whatever was completed
             
             # Flatten results and handle exceptions
@@ -202,7 +221,7 @@ class AIAnalyzerService:
             all_analyses[idx] = analysis
             # Cache this analysis
             review_hash = self._hash_review(reviews[idx])
-            self._review_cache[review_hash] = analysis
+            self._cache_review(review_hash, analysis)
         
         # Fill any missing with defaults (for invalid/skipped reviews)
         for i, analysis in enumerate(all_analyses):
@@ -238,25 +257,24 @@ class AIAnalyzerService:
     
     def _get_optimal_batch_size(self, num_reviews: int) -> int:
         """
-        Determine optimal batch size - ADAPTIVE based on memory availability
-        Automatically reduces batch size if memory errors detected
+        Determine optimal batch size - OPTIMIZED for TinyLlama
         """
         # If we hit memory errors, use conservative sizing
         if self._low_memory_mode or self._memory_errors > 2:
             logger.warning("Low memory mode active - using smaller batches")
-            return 2  # Safe fallback
+            return 4  # Still good for low memory
         
         # If we have a previously successful batch size, use it
         if self._current_batch_size:
             return self._current_batch_size
         
-        # Start with smaller sizes to prevent timeouts (more conservative)
+        # TinyLlama is smaller and faster - can handle larger batches
         if num_reviews <= 10:
-            return 2  # Small workload (reduced for speed)
+            return 6  # TinyLlama handles this well
         elif num_reviews <= 50:
-            return 3  # Medium workload (reduced for speed)
+            return 8  # Good throughput
         else:
-            return 4  # Large workload (reduced for speed)
+            return 10  # Larger batches work well
     
     async def _analyze_batch_with_cache(
         self, 
@@ -267,26 +285,22 @@ class AIAnalyzerService:
         import time
         start_time = time.time()
         
-        # Add per-batch timeout to prevent individual batches from hanging
-        batch_timeout = settings.AI_BATCH_TIMEOUT_SECONDS
         try:
-            analyses = await asyncio.wait_for(
-                self._analyze_batch(reviews),
-                timeout=batch_timeout
-            )
+            # Reasonable 2-minute timeout per batch
+            analyses = await asyncio.wait_for(self._analyze_batch(reviews), timeout=120)
             elapsed = time.time() - start_time
             logger.info(f"Batch of {len(reviews)} reviews completed in {elapsed:.2f}s")
             return list(zip(indices, analyses))
         except asyncio.TimeoutError:
-            logger.error(f"Batch of {len(reviews)} reviews timed out after {batch_timeout}s")
-            # Return default analyses for this batch
+            logger.error(f"Batch of {len(reviews)} reviews exceeded 10-minute limit - likely stuck")
+            # Return default analyses for this batch to allow continuation
             return [
                 (idx, ReviewAnalysis(
                     review_text=review[:1000],
                     trust_score=0.5,
                     is_fake=False,
-                    red_flags=["Batch analysis timed out"],
-                    reasoning="Analysis took too long - using default score"
+                    red_flags=["Analysis took too long - using safe default"],
+                    reasoning="Batch processing exceeded time limit"
                 ))
                 for idx, review in zip(indices, reviews)
             ]
@@ -308,7 +322,14 @@ class AIAnalyzerService:
             logger.info(f"Raw response length: {len(result_text)} chars")
             logger.debug(f"First 200 chars: {result_text[:200]}")
             
-            # Check if response looks valid
+            # Validate raw AI response BEFORE parsing
+            # This prevents logs/errors/HTML from reaching users
+            validation_result = validate_raw_ai_response(result_text)
+            if validation_result["valid"] == "false":
+                logger.error(f"Raw AI response validation failed: {validation_result['error']}")
+                raise ValueError("AI returned invalid response format")
+            
+            # Check if response looks valid (secondary heuristic)
             if "analysis failed" in result_text.lower() or "using default" in result_text.lower():
                 logger.warning("AI returned fallback/error message instead of proper analysis")
             
@@ -389,14 +410,14 @@ class AIAnalyzerService:
                 }
                 logger.debug("Using low-memory Ollama parameters")
             else:
-                # Optimized settings for normal operation
+                # OPTIMIZED FOR TINYLLAMA - lightweight and fast
                 options = {
                     'temperature': 0.1,
-                    'num_predict': 1500,  # Increased for larger batches
-                    'num_ctx': 4096,      # Larger context window
+                    'num_predict': 500,   # TinyLlama is concise
+                    'num_ctx': 1024,      # Smaller context is fine
                     'top_p': 0.9,
-                    'top_k': 40,
-                    'num_thread': 8,      # More CPU threads
+                    'top_k': 30,
+                    'num_thread': 6,      # Good for 4-core CPU
                     'num_gpu': 1,         # Use GPU if available
                 }
             
@@ -596,20 +617,28 @@ Reviews to analyze:
         # Overall Verdict (narrative style) - check if AI actually analyzed
         # Detect if we got real AI analysis (not just 0.5 defaults)
         got_real_analysis = any(a.trust_score != 0.5 for a in analyses)
-        
+
+        # Determine analysis mode for API consumers
         if not got_real_analysis and overall_score == 0.5:
+            analysis_mode = "fallback"
             overall_verdict = "AI analysis unavailable - using basic pattern detection. Results may be less accurate than full analysis."
         elif overall_score >= 0.8:
+            analysis_mode = "full"
             overall_verdict = "The vast majority of reviews appear genuine, with strong indicators of authentic customer experiences."
         elif overall_score >= 0.7:
+            analysis_mode = "full"
             overall_verdict = "Most reviews appear genuine, with only minor inconsistencies detected."
         elif overall_score >= 0.6:
+            analysis_mode = "full"
             overall_verdict = "The majority of reviews appear genuine, with a moderate amount showing suspicious patterns."
         elif overall_score >= 0.5:
+            analysis_mode = "partial"
             overall_verdict = "Reviews show mixed signals - roughly half appear genuine while others raise concerns."
         elif overall_score >= 0.4:
+            analysis_mode = "partial"
             overall_verdict = "Significant concerns detected - many reviews display characteristics typical of fake or manipulated content."
         else:
+            analysis_mode = "partial"
             overall_verdict = "High likelihood of review manipulation - the majority of reviews show strong indicators of being fake or incentivized."
 
         # Collect red flags by category
@@ -623,8 +652,11 @@ Reviews to analyze:
         # Determine what appears legitimate (positive signals)
         legitimate_signals = []
         
-        if genuine_count > len(analyses) * 0.5:
-            legitimate_signals.append(f"Reviews include detailed product usage experiences ({genuine_count} genuine reviews).")
+        # Only mention review count if there are actually reviews analyzed
+        if genuine_count > len(analyses) * 0.5 and len(analyses) > 0:
+            # Use actual analysis count, not just genuine_count
+            if len(analyses) >= 10:  # Only show this for substantial analysis
+                legitimate_signals.append(f"Reviews include detailed product usage experiences ({genuine_count} genuine reviews).")
         
         # Check for specific positive patterns
         has_verified = any('verified' in a.review_text.lower() for a in analyses)
@@ -654,7 +686,7 @@ Reviews to analyze:
             if any(skip in flag_lower for skip in [
                 'analysis failed', 'parsing error', 'not analyzed',
                 'using default', 'could not analyze', 'memory error',
-                'timeout', 'error'
+                'error'
             ]):
                 continue
             filtered_flags.append(flag)
@@ -711,7 +743,8 @@ Reviews to analyze:
             "suspicious_percentage": fake_percentage,
             "legitimate_signals": legitimate_signals,
             "suspicious_signals": suspicious_signals,
-            "final_verdict": final_verdict
+            "final_verdict": final_verdict,
+            "analysis_mode": analysis_mode,
         }
 
 

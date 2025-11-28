@@ -183,13 +183,18 @@ class ScraperService:
             line = line.strip()
             if line.startswith('# ') and len(line) > 5:
                 title = line.replace('# ', '').strip()
+                # Remove markdown images from title
+                title = IMG_PATTERN.sub('', title).strip()
                 if 10 < len(title) < 200:
                     return title
         
         # Fallback: look for any substantial header
         for line in lines[:30]:
-            if len(line.strip()) > 15 and not line.startswith(('http', 'www', '{')):
-                return line.strip()[:200]
+            line_clean = line.strip()
+            # Remove markdown images
+            line_clean = IMG_PATTERN.sub('', line_clean).strip()
+            if len(line_clean) > 15 and not line_clean.startswith(('http', 'www', '{')):
+                return line_clean[:200]
         
         return None
 

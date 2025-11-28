@@ -88,9 +88,10 @@ else:
 # CORS middleware
 # Get allowed origins from settings or use safe default
 allowed_origins = os.getenv("ALLOWED_ORIGINS", "").split(",") if os.getenv("ALLOWED_ORIGINS") else ["http://localhost:3000", "http://localhost:8000"]
-# Remove wildcard if credentials are enabled
-if "*" in allowed_origins and settings.DEBUG:
-    logger.warning("⚠️  CORS: Wildcard origin with credentials is insecure. Set ALLOWED_ORIGINS env var.")
+
+# If wildcard is used, always disable credentials for safety
+if "*" in allowed_origins:
+    logger.warning("⚠️  CORS: Wildcard origin detected. Disabling credentials for safety. Configure ALLOWED_ORIGINS explicitly in production.")
     allowed_origins = ["*"]
     allow_creds = False
 else:
@@ -123,11 +124,56 @@ async def request_size_limit_middleware(request: Request, call_next):
     response = await call_next(request)
     return response
 
+# Simple per-IP rate limiting for /api/analyze
+_rate_limit_state = {}
+
+
+@app.middleware("http")
+async def rate_limit_middleware(request: Request, call_next):
+    """
+    Basic in-memory rate limiting for expensive analysis endpoint.
+    Not perfect for multi-instance deployments but protects single-node setups.
+    """
+    from time import time
+
+    path = request.url.path
+    if path.startswith("/api/analyze"):
+        now = time()
+        window = settings.RATE_LIMIT_ANALYZE_WINDOW_SECONDS
+        limit = settings.RATE_LIMIT_ANALYZE_MAX_REQUESTS
+
+        client_ip = request.client.host if request.client else "unknown"
+        timestamps = _rate_limit_state.get(client_ip, [])
+        cutoff = now - window
+        # Drop timestamps outside the window
+        timestamps = [t for t in timestamps if t >= cutoff]
+
+        if len(timestamps) >= limit:
+            return JSONResponse(
+                status_code=429,
+                content={
+                    "error": "rate_limited",
+                    "message": "Too many analysis requests from this IP. Please slow down.",
+                    "details": {
+                        "window_seconds": window,
+                        "max_requests": limit,
+                    },
+                },
+            )
+
+        timestamps.append(now)
+        _rate_limit_state[client_ip] = timestamps
+
+    response = await call_next(request)
+    return response
+
+
 # Secure Headers Middleware
 @app.middleware("http")
 async def secure_headers_middleware(request: Request, call_next):
     response = await call_next(request)
-    secure_headers.framework.fastapi(response)
+    # Use new secure package API (v1.0.1+)
+    secure_headers.set_headers(response)
     return response
 
 
@@ -189,6 +235,17 @@ async def root():
         "<h1>TrustCart AI Service</h1><p>Static UI not found. Ensure index.html exists in the static directory.</p>",
         status_code=200
     )
+
+
+@app.get("/favicon.ico")
+async def favicon():
+    """Serve favicon or return 204 No Content if not found"""
+    favicon_path = settings.STATIC_DIR / "favicon.ico"
+    if favicon_path.exists():
+        return FileResponse(favicon_path)
+    # Return 204 No Content to prevent browser errors when favicon doesn't exist
+    from fastapi.responses import Response
+    return Response(status_code=204)
 
 
 if __name__ == "__main__":

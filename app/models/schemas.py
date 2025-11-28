@@ -125,6 +125,10 @@ class ProductAnalysisResponse(BaseModel):
     fake_percentage: float = Field(..., ge=0.0, le=100.0, description="Percentage of fake reviews")
     reasons: List[str] = Field(..., description="Summary of findings")
     review_analyses: List[ReviewAnalysis] = Field(default_factory=list, description="Individual review analyses")
+    analysis_mode: str = Field(
+        "full",
+        description="How complete the AI analysis was: e.g. 'full', 'partial', or 'fallback'.",
+    )
     
     # Metadata
     analyzed_at: datetime = Field(default_factory=datetime.utcnow, description="Analysis timestamp")
@@ -201,13 +205,15 @@ class ErrorResponse(BaseModel):
     error: str = Field(..., description="Error type")
     message: str = Field(..., description="Error message")
     details: Optional[dict] = Field(None, description="Additional error details")
+    status_code: Optional[int] = Field(None, description="HTTP status code for the error, if available")
     
     class Config:
         json_schema_extra = {
             "example": {
                 "error": "scrape_failed",
                 "message": "No reviews found for this URL",
-                "details": None
+                "details": None,
+                "status_code": 400
             }
         }
 

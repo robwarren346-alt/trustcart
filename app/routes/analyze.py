@@ -14,6 +14,7 @@ from app.services.storage import get_storage_service
 from app.services.cache import cache_service
 from app.utils.logger import logger
 from app.utils.config import get_settings
+from app.utils.ai_validator import validate_ai_summary
 
 
 router = APIRouter()
@@ -58,10 +59,13 @@ async def analyze_product(request: AnalyzeRequest):
             detail="AI analyzer service not available. Check OLLAMA_HOST and OLLAMA_MODEL configuration."
         )
     
-    # Enforce hard limit on max_reviews
+    # Enforce default and hard limit on max_reviews
     from app.utils.config import get_settings
     settings = get_settings()
-    if request.max_reviews and request.max_reviews > settings.MAX_REVIEWS_HARD_LIMIT:
+
+    # Apply default if not provided
+    effective_max_reviews = request.max_reviews or settings.MAX_REVIEWS_DEFAULT
+    if effective_max_reviews > settings.MAX_REVIEWS_HARD_LIMIT:
         raise HTTPException(
             status_code=400,
             detail=f"max_reviews exceeds hard limit of {settings.MAX_REVIEWS_HARD_LIMIT}"
@@ -70,38 +74,33 @@ async def analyze_product(request: AnalyzeRequest):
     try:
         settings = get_settings()
         
-        # Wrap entire analysis in timeout
+        # Perform analysis with generous timeout to prevent infinite hangs
         async def perform_analysis():
-            # Check cache first (include max_reviews in cache key)
+            # Check cache first (include effective max_reviews in cache key)
             cached_result = await cache_service.get_analysis(
                 str(request.product_url),
-                request.max_reviews
+                effective_max_reviews
             )
             if cached_result:
-                logger.info(f"Returning cached analysis for: {request.product_url} (max_reviews={request.max_reviews})")
+                logger.info(f"Returning cached analysis for: {request.product_url} (max_reviews={effective_max_reviews})")
                 return ProductAnalysisResponse(**cached_result)
             
             # Scrape complete product data
             logger.info(f"Scraping product data from: {request.product_url}")
             product_data = await scraper_service.scrape_product(
                 str(request.product_url),
-                max_reviews=request.max_reviews
+                max_reviews=effective_max_reviews
             )
-            return await _process_analysis(product_data, request, ai_analyzer)
+            return await _process_analysis(product_data, request, ai_analyzer, effective_max_reviews)
         
         try:
-            return await asyncio.wait_for(
-                perform_analysis(),
-                timeout=settings.ANALYSIS_TIMEOUT_SECONDS
-            )
+            # Very generous 30-minute timeout to allow long analyses while preventing infinite hangs
+            return await asyncio.wait_for(perform_analysis(), timeout=1800)
         except asyncio.TimeoutError:
-            logger.error(f"Analysis timeout after {settings.ANALYSIS_TIMEOUT_SECONDS}s. "
-                        f"Consider: 1) Reducing max_reviews, 2) Increasing ANALYSIS_TIMEOUT_SECONDS env var, "
-                        f"3) Using a faster Ollama model, 4) Enabling AI_LOW_MEMORY_MODE")
+            logger.error(f"Analysis exceeded 30-minute limit - likely stuck or extremely large dataset")
             raise HTTPException(
                 status_code=504,
-                detail=(f"Analysis timed out after {settings.ANALYSIS_TIMEOUT_SECONDS} seconds. "
-                       f"Try reducing max_reviews or increase ANALYSIS_TIMEOUT_SECONDS environment variable.")
+                detail="Analysis took too long (over 30 minutes). The dataset may be too large. Try reducing max_reviews."
             )
         except ValueError as e:
             # Catch ValueError from SSRF check or other validation
@@ -127,7 +126,7 @@ async def analyze_product(request: AnalyzeRequest):
         )
 
 
-async def _process_analysis(product_data, request, ai_analyzer):
+async def _process_analysis(product_data, request, ai_analyzer, max_reviews: int):
     """Helper function to process analysis after scraping"""
     from app.services.storage import get_storage_service
     storage_service = get_storage_service()
@@ -157,6 +156,15 @@ async def _process_analysis(product_data, request, ai_analyzer):
     
     # Generate sophisticated AI summary
     ai_summary = ai_analyzer.summarize_findings(review_analyses, overall_score)
+    
+    # VALIDATE AI SUMMARY BEFORE RETURNING TO USER
+    # This failsafe prevents logs/errors/malformed output from reaching users
+    # Only clean, structured TrustCart analysis passes validation
+    validation = validate_ai_summary(ai_summary, review_analyses, overall_score)
+    if validation["valid"] == "false":
+        logger.error(f"AI summary validation failed: {validation['error']}")
+        logger.error(f"Rejected summary keys: {list(ai_summary.keys())}")
+        raise ValueError("Analysis failed to produce valid results. Please try again.")
     
     # Build narrative-style reasons list
     reasons = []
@@ -238,7 +246,8 @@ async def _process_analysis(product_data, request, ai_analyzer):
         total_reviews_analyzed=len(review_analyses),
         fake_percentage=round(fake_percentage, 1),
         reasons=reasons,
-        review_analyses=review_analyses[:20]  # Limit to top 20 for response
+        review_analyses=review_analyses[:20],  # Limit to top 20 for response
+        analysis_mode=ai_summary.get("analysis_mode", "full"),
     )
     
     # Persist locally (best-effort)
@@ -252,7 +261,7 @@ async def _process_analysis(product_data, request, ai_analyzer):
         await cache_service.set_analysis(
             str(request.product_url),
             analysis_response.model_dump(mode="json"),
-            max_reviews=request.max_reviews
+            max_reviews=max_reviews
         )
     except Exception as cache_error:
         logger.warning(f"Failed to cache analysis: {cache_error}")
