@@ -5,7 +5,7 @@ import os
 from contextlib import asynccontextmanager
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse, FileResponse, HTMLResponse
+from fastapi.responses import JSONResponse, FileResponse, HTMLResponse, Response
 from fastapi.exceptions import RequestValidationError
 from fastapi.staticfiles import StaticFiles
 from starlette.exceptions import HTTPException as StarletteHTTPException
@@ -244,7 +244,6 @@ async def favicon():
     if favicon_path.exists():
         return FileResponse(favicon_path)
     # Return 204 No Content to prevent browser errors when favicon doesn't exist
-    from fastapi.responses import Response
     return Response(status_code=204)
 
 

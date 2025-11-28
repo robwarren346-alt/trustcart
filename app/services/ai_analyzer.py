@@ -5,9 +5,9 @@ OPTIMIZED VERSION: Concurrent batching, better prompts, faster parsing
 import asyncio
 import json
 import hashlib
-import logging
+import re
 from typing import List, Tuple, Optional, Dict, Any
-from collections import defaultdict, OrderedDict
+from collections import OrderedDict
 
 import ollama
 
@@ -292,7 +292,7 @@ class AIAnalyzerService:
             logger.info(f"Batch of {len(reviews)} reviews completed in {elapsed:.2f}s")
             return list(zip(indices, analyses))
         except asyncio.TimeoutError:
-            logger.error(f"Batch of {len(reviews)} reviews exceeded 10-minute limit - likely stuck")
+            logger.error(f"Batch of {len(reviews)} reviews exceeded 2-minute timeout - likely stuck")
             # Return default analyses for this batch to allow continuation
             return [
                 (idx, ReviewAnalysis(
@@ -394,8 +394,8 @@ class AIAnalyzerService:
                 for review in reviews
             ]
 
-    async def _generate_content(self, prompt: str):
-        def _call_model(model_name: str, text: str):
+    async def _generate_content(self, prompt: str) -> Dict[str, Any]:
+        def _call_model(model_name: str, text: str) -> Dict[str, Any]:
             # Adaptive parameters based on memory mode
             if self._low_memory_mode:
                 # Conservative settings for low memory
@@ -496,15 +496,7 @@ Reviews to analyze:
         if '\\' not in text:
             return text
         
-        # Replace common invalid escapes with valid ones
-        # This is faster than character-by-character scanning
-        text = text.replace('\\n', '\\n')  # Already valid
-        text = text.replace('\\t', '\\t')  # Already valid
-        text = text.replace('\\"', '\\"')  # Already valid
-        text = text.replace('\\\\', '\\\\')  # Already valid
-        
-        # For any remaining backslashes followed by invalid chars, escape them
-        import re
+        # For any backslashes followed by invalid escape chars, escape them
         # Match backslash followed by invalid escape char
         text = re.sub(r'\\([^"\\/bfnrtu])', r'\\\\\1', text)
         

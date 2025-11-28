@@ -19,6 +19,7 @@ from app.utils.ai_validator import validate_ai_summary
 
 router = APIRouter()
 storage_service = get_storage_service()
+settings = get_settings()
 
 
 @router.post(
@@ -60,9 +61,6 @@ async def analyze_product(request: AnalyzeRequest):
         )
     
     # Enforce default and hard limit on max_reviews
-    from app.utils.config import get_settings
-    settings = get_settings()
-
     # Apply default if not provided
     effective_max_reviews = request.max_reviews or settings.MAX_REVIEWS_DEFAULT
     if effective_max_reviews > settings.MAX_REVIEWS_HARD_LIMIT:
@@ -72,7 +70,6 @@ async def analyze_product(request: AnalyzeRequest):
         )
     
     try:
-        settings = get_settings()
         
         # Perform analysis with generous timeout to prevent infinite hangs
         async def perform_analysis():
@@ -126,10 +123,13 @@ async def analyze_product(request: AnalyzeRequest):
         )
 
 
-async def _process_analysis(product_data, request, ai_analyzer, max_reviews: int):
+async def _process_analysis(
+    product_data: Any,
+    request: AnalyzeRequest,
+    ai_analyzer: Any,
+    max_reviews: int
+) -> ProductAnalysisResponse:
     """Helper function to process analysis after scraping"""
-    from app.services.storage import get_storage_service
-    storage_service = get_storage_service()
     
     if not product_data.reviews:
         raise ValueError("No reviews found for this URL")

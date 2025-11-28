@@ -4,9 +4,8 @@ OPTIMIZED: Pipeline operations, compression, better TTLs
 """
 import json
 import hashlib
-import zlib
 from typing import Optional, Dict, Any, List
-from redis.asyncio import Redis, ConnectionPool
+from redis.asyncio import ConnectionPool
 from redis.asyncio.client import Redis as AsyncRedis
 
 try:
